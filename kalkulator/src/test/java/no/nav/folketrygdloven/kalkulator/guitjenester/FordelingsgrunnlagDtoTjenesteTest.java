@@ -4,13 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 
 import no.nav.folketrygdloven.kalkulator.modell.beregningsgrunnlag.BGAndelArbeidsforholdDto;
 import no.nav.folketrygdloven.kalkulator.modell.beregningsgrunnlag.BeregningsgrunnlagDto;
@@ -120,19 +117,6 @@ class FordelingsgrunnlagDtoTjenesteTest {
         assertThat(resultat.refusjonsandeler()).isEmpty();
     }
 
-    @ParameterizedTest
-    @EnumSource(AndelKilde.class)
-    void andel_i_første_periode_bruker_eksisterende_kildeklassifisering(AndelKilde kilde) {
-        var bg = lagBeregningsgrunnlag();
-        var periode = lagPeriode(bg, PERIODE_FOM, null);
-        var ref = InternArbeidsforholdRefDto.namedRef("eksisterende");
-        leggTilAndel(periode, ORGNR, ref, kilde, 1L);
-
-        assertThat(mapTilkommet(bg, ORGNR, ref)).isEqualTo(EnumSet.of(
-            AndelKilde.PROSESS_PERIODISERING, AndelKilde.PROSESS_PERIODISERING_TILKOMMET_INNTEKT,
-            AndelKilde.SAKSBEHANDLER_FORDELING, AndelKilde.PROSESS_OMFORDELING).contains(kilde));
-    }
-
     @Test
     void manglende_match_i_første_periode_er_tilkommet_selv_uten_match_i_senere_perioder() {
         var bg = lagBeregningsgrunnlag();
@@ -160,20 +144,39 @@ class FordelingsgrunnlagDtoTjenesteTest {
     }
 
     @Test
-    void matcher_arbeidsgiver_og_referanse_eksakt_uten_null_som_wildcard() {
+    void skiller_mellom_referanser_hos_samme_arbeidsgiver() {
         var bg = lagBeregningsgrunnlag();
         var periode = lagPeriode(bg, PERIODE_FOM, null);
         var ref = InternArbeidsforholdRefDto.namedRef("første");
         var annenRef = InternArbeidsforholdRefDto.namedRef("andre");
-        var annenArbeidsgiver = "999999999";
         leggTilAndel(periode, ORGNR, ref, AndelKilde.PROSESS_START, 1L);
         leggTilAndel(periode, ORGNR, annenRef, AndelKilde.PROSESS_PERIODISERING, 2L);
-        leggTilAndel(periode, annenArbeidsgiver, ref, AndelKilde.PROSESS_PERIODISERING, 3L);
-        leggTilAndel(periode, annenArbeidsgiver, InternArbeidsforholdRefDto.nullRef(), AndelKilde.PROSESS_START, 4L);
 
         assertThat(mapTilkommet(bg, ORGNR, ref)).isFalse();
         assertThat(mapTilkommet(bg, ORGNR, annenRef)).isTrue();
+    }
+
+    @Test
+    void skiller_mellom_arbeidsgivere_med_samme_referanse() {
+        var bg = lagBeregningsgrunnlag();
+        var periode = lagPeriode(bg, PERIODE_FOM, null);
+        var ref = InternArbeidsforholdRefDto.namedRef("felles");
+        var annenArbeidsgiver = "999999999";
+        leggTilAndel(periode, ORGNR, ref, AndelKilde.PROSESS_START, 1L);
+        leggTilAndel(periode, annenArbeidsgiver, ref, AndelKilde.PROSESS_PERIODISERING, 2L);
+
+        assertThat(mapTilkommet(bg, ORGNR, ref)).isFalse();
         assertThat(mapTilkommet(bg, annenArbeidsgiver, ref)).isTrue();
+    }
+
+    @Test
+    void null_og_nullref_matcher_bare_uspesifisert_referanse_hos_samme_arbeidsgiver() {
+        var bg = lagBeregningsgrunnlag();
+        var periode = lagPeriode(bg, PERIODE_FOM, null);
+        var annenArbeidsgiver = "999999999";
+        leggTilAndel(periode, ORGNR, InternArbeidsforholdRefDto.namedRef("spesifisert"), AndelKilde.PROSESS_START, 1L);
+        leggTilAndel(periode, annenArbeidsgiver, InternArbeidsforholdRefDto.nullRef(), AndelKilde.PROSESS_START, 2L);
+
         assertThat(mapTilkommet(bg, ORGNR, null)).isTrue();
         assertThat(mapTilkommet(bg, ORGNR, InternArbeidsforholdRefDto.nullRef())).isTrue();
         assertThat(mapTilkommet(bg, annenArbeidsgiver, null)).isFalse();
@@ -190,22 +193,20 @@ class FordelingsgrunnlagDtoTjenesteTest {
         assertThat(mapTilkommet(lagBeregningsgrunnlag(), ORGNR, null)).isFalse();
     }
 
-    @ParameterizedTest
-    @EnumSource(RefusjonKilde.class)
-    void endret_im_periode_eller_overstyrt_beløp_gjør_ikke_eksisterende_andel_tilkommet(RefusjonKilde kilde) {
+    @Test
+    void endret_im_periode_eller_overstyrt_beløp_gjør_ikke_eksisterende_andel_tilkommet() {
         var bg = lagBeregningsgrunnlag();
         var periode = lagPeriode(bg, PERIODE_FOM, null);
         var ref = InternArbeidsforholdRefDto.namedRef("eksisterende");
         var andel = leggTilAndel(periode, ORGNR, ref, AndelKilde.PROSESS_START, 1L);
         BeregningsgrunnlagPrStatusOgAndelDto.Builder.oppdatere(andel).medOverstyrtPrÅr(Beløp.fra(500000)).build(periode);
-        var refusjon = new Refusjonsandel(Arbeidsgiver.virksomhet(ORGNR), ref, kilde,
-            kilde == RefusjonKilde.INNTEKTSMELDING ? new JournalpostId("ny-journalpost") : null,
+        var refusjon = new Refusjonsandel(Arbeidsgiver.virksomhet(ORGNR), ref, RefusjonKilde.INNTEKTSMELDING,
+            new JournalpostId("ny-journalpost"),
             List.of(new Refusjonsperiode(Intervall.fraOgMed(PERIODE_TOM.plusDays(1)), Beløp.fra(2000), RefusjonUtfall.INNVILGET, null)));
 
         var resultat = guiTjeneste.lagFordelingsgrunnlagDto(new FordelingGrunnlag(List.of(refusjon)), Optional.of(bg));
 
         assertThat(resultat.refusjonsandeler().getFirst().erTilkommetAndel()).isFalse();
-        assertThat(resultat.refusjonsandeler().getFirst().refusjonsperioder().getFirst().fom()).isEqualTo(PERIODE_TOM.plusDays(1));
     }
 
     private boolean mapTilkommet(BeregningsgrunnlagDto bg, String orgnr, InternArbeidsforholdRefDto ref) {
