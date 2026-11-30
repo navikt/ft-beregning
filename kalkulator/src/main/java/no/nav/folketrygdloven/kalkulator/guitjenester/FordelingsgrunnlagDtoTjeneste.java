@@ -44,15 +44,21 @@ public class FordelingsgrunnlagDtoTjeneste {
     }
 
     private static boolean erTilkommetAndel(Refusjonsandel refusjonsandel,
-                                                    Optional<BeregningsgrunnlagDto> beregningsgrunnlag) {
-        return beregningsgrunnlag
-            .flatMap(bg -> bg.getBeregningsgrunnlagPerioder().stream().findFirst())
-            .map(periode -> periode.getBeregningsgrunnlagPrStatusOgAndelList().stream()
-                .filter(andel -> gjelderSammeArbeidsforhold(andel, refusjonsandel))
-                .findFirst()
-                .map(BeregningsgrunnlagDtoUtil::erTilkommetAndel)
-                .orElse(true))
-            .orElse(false);
+            Optional<BeregningsgrunnlagDto> beregningsgrunnlag) {
+        var førstePeriode = beregningsgrunnlag
+            .flatMap(bg -> bg.getBeregningsgrunnlagPerioder().stream().findFirst());
+        if (førstePeriode.isEmpty()) {
+            return false;
+        }
+
+        var matchendeAndel = førstePeriode.get().getBeregningsgrunnlagPrStatusOgAndelList().stream()
+            .filter(andel -> gjelderSammeArbeidsforhold(andel, refusjonsandel))
+            .findFirst();
+        if (matchendeAndel.isEmpty()) {
+            return true;
+        }
+
+        return BeregningsgrunnlagDtoUtil.erTilkommetAndel(matchendeAndel.get());
     }
 
     private static boolean gjelderSammeArbeidsforhold(BeregningsgrunnlagPrStatusOgAndelDto andel, Refusjonsandel refusjonsandel) {
