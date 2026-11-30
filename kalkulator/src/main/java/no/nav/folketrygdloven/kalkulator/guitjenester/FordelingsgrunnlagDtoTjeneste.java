@@ -4,9 +4,11 @@ import java.util.Objects;
 import java.util.Optional;
 
 import no.nav.folketrygdloven.kalkulator.modell.beregningsgrunnlag.BeregningsgrunnlagDto;
+import no.nav.folketrygdloven.kalkulator.modell.beregningsgrunnlag.BeregningsgrunnlagPrStatusOgAndelDto;
 import no.nav.folketrygdloven.kalkulator.modell.refusjon.FordelingGrunnlag;
 import no.nav.folketrygdloven.kalkulator.modell.refusjon.Refusjonsandel;
 import no.nav.folketrygdloven.kalkulator.modell.refusjon.Refusjonsperiode;
+import no.nav.folketrygdloven.kalkulator.modell.typer.Arbeidsgiver;
 import no.nav.folketrygdloven.kalkulator.modell.typer.InternArbeidsforholdRefDto;
 import no.nav.folketrygdloven.kalkulus.response.fordelingsgrunnlag.gui.FordelingGrunnlagDto;
 import no.nav.folketrygdloven.kalkulus.response.fordelingsgrunnlag.gui.RefusjonsandelDto;
@@ -43,15 +45,21 @@ public class FordelingsgrunnlagDtoTjeneste {
 
     private static boolean erTilkommetArbeidsforhold(Refusjonsandel refusjonsandel,
                                                     Optional<BeregningsgrunnlagDto> beregningsgrunnlag) {
-        return beregningsgrunnlag.stream()
-            .flatMap(bg -> bg.getBeregningsgrunnlagPerioder().stream())
-            .flatMap(periode -> periode.getBeregningsgrunnlagPrStatusOgAndelList().stream())
-            .filter(BeregningsgrunnlagDtoUtil::erTilkommetAndel)
-            .anyMatch(andel -> Objects.equals(
-                    andel.getArbeidsgiver().map(arbeidsgiver -> arbeidsgiver.getIdentifikator()).orElse(null),
-                    refusjonsandel.arbeidsgiver().getIdentifikator())
-                && Objects.equals(andel.getArbeidsforholdRef().map(InternArbeidsforholdRefDto::getReferanse).orElse(null),
-                    mapArbeidsforholdRef(refusjonsandel.arbeidsforholdRef())));
+        return beregningsgrunnlag
+            .flatMap(bg -> bg.getBeregningsgrunnlagPerioder().stream().findFirst())
+            .map(periode -> periode.getBeregningsgrunnlagPrStatusOgAndelList().stream()
+                .filter(andel -> gjelderSammeArbeidsforhold(andel, refusjonsandel))
+                .findFirst()
+                .map(BeregningsgrunnlagDtoUtil::erTilkommetAndel)
+                .orElse(true))
+            .orElse(false);
+    }
+
+    private static boolean gjelderSammeArbeidsforhold(BeregningsgrunnlagPrStatusOgAndelDto andel, Refusjonsandel refusjonsandel) {
+        return Objects.equals(andel.getArbeidsgiver().map(Arbeidsgiver::getIdentifikator).orElse(null),
+                refusjonsandel.arbeidsgiver().getIdentifikator())
+            && Objects.equals(andel.getArbeidsforholdRef().map(InternArbeidsforholdRefDto::getReferanse).orElse(null),
+                mapArbeidsforholdRef(refusjonsandel.arbeidsforholdRef()));
     }
 
     private static RefusjonsperiodeDto mapRefusjonsperiode(
