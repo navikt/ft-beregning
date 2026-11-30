@@ -5,9 +5,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 
+import no.nav.folketrygdloven.kalkulator.modell.beregningsgrunnlag.BGAndelArbeidsforholdDto;
+import no.nav.folketrygdloven.kalkulator.modell.beregningsgrunnlag.BeregningsgrunnlagDto;
+import no.nav.folketrygdloven.kalkulator.modell.beregningsgrunnlag.BeregningsgrunnlagPeriodeDto;
+import no.nav.folketrygdloven.kalkulator.modell.beregningsgrunnlag.BeregningsgrunnlagPrStatusOgAndelDto;
 import no.nav.folketrygdloven.kalkulator.modell.refusjon.FordelingGrunnlag;
 import no.nav.folketrygdloven.kalkulator.modell.refusjon.Refusjonsandel;
 import no.nav.folketrygdloven.kalkulator.modell.refusjon.Refusjonsperiode;
@@ -16,9 +21,13 @@ import no.nav.folketrygdloven.kalkulator.modell.typer.Beløp;
 import no.nav.folketrygdloven.kalkulator.modell.typer.InternArbeidsforholdRefDto;
 import no.nav.folketrygdloven.kalkulator.tid.Intervall;
 import no.nav.folketrygdloven.kalkulus.felles.JournalpostId;
+import no.nav.folketrygdloven.kalkulus.kodeverk.AktivitetStatus;
+import no.nav.folketrygdloven.kalkulus.kodeverk.AndelKilde;
+import no.nav.folketrygdloven.kalkulus.kodeverk.Inntektskategori;
 import no.nav.folketrygdloven.kalkulus.kodeverk.RefusjonKilde;
 import no.nav.folketrygdloven.kalkulus.kodeverk.RefusjonUtfall;
 import no.nav.folketrygdloven.kalkulus.kodeverk.RefusjonUtfallÅrsak;
+import no.nav.folketrygdloven.kalkulus.response.fordelingsgrunnlag.gui.RefusjonsandelDto;
 import no.nav.folketrygdloven.kalkulus.typer.AktørId;
 
 class FordelingsgrunnlagDtoTjenesteTest {
@@ -106,5 +115,123 @@ class FordelingsgrunnlagDtoTjenesteTest {
         var resultat = guiTjeneste.lagFordelingsgrunnlagDto(new FordelingGrunnlag(List.of()));
 
         assertThat(resultat.refusjonsandeler()).isEmpty();
+    }
+
+    @Test
+    void manglende_match_i_første_periode_er_tilkommet_selv_uten_match_i_senere_perioder() {
+        var bg = lagBeregningsgrunnlag();
+        var første = lagPeriode(bg, PERIODE_FOM, PERIODE_MELLOM);
+        var ref = InternArbeidsforholdRefDto.namedRef("eksisterende");
+        leggTilAndel(første, ORGNR, ref, AndelKilde.PROSESS_START, 1L);
+        var senere = lagPeriode(bg, PERIODE_MELLOM.plusDays(1), null);
+        var senereRef = InternArbeidsforholdRefDto.namedRef("senere");
+        leggTilAndel(senere, ORGNR, senereRef, AndelKilde.PROSESS_PERIODISERING, 2L);
+
+        assertThat(mapTilkommet(bg, ORGNR, senereRef)).isTrue();
+        assertThat(mapTilkommet(bg, ORGNR, InternArbeidsforholdRefDto.namedRef("uten-match"))).isTrue();
+    }
+
+    @Test
+    void senere_perioder_endrer_ikke_klassifiseringen_i_første_periode() {
+        var bg = lagBeregningsgrunnlag();
+        var ref = InternArbeidsforholdRefDto.namedRef("eksisterende");
+        var senere = lagPeriode(bg, PERIODE_MELLOM.plusDays(1), null);
+        leggTilAndel(senere, ORGNR, ref, AndelKilde.PROSESS_PERIODISERING, 1L);
+        var første = lagPeriode(bg, PERIODE_FOM, PERIODE_MELLOM);
+        leggTilAndel(første, ORGNR, ref, AndelKilde.PROSESS_START, 1L);
+
+        assertThat(mapTilkommet(bg, ORGNR, ref)).isFalse();
+    }
+
+    @Test
+    void skiller_mellom_referanser_hos_samme_arbeidsgiver() {
+        var bg = lagBeregningsgrunnlag();
+        var periode = lagPeriode(bg, PERIODE_FOM, null);
+        var ref = InternArbeidsforholdRefDto.namedRef("første");
+        var annenRef = InternArbeidsforholdRefDto.namedRef("andre");
+        leggTilAndel(periode, ORGNR, ref, AndelKilde.PROSESS_START, 1L);
+        leggTilAndel(periode, ORGNR, annenRef, AndelKilde.PROSESS_PERIODISERING, 2L);
+
+        assertThat(mapTilkommet(bg, ORGNR, ref)).isFalse();
+        assertThat(mapTilkommet(bg, ORGNR, annenRef)).isTrue();
+    }
+
+    @Test
+    void skiller_mellom_arbeidsgivere_med_samme_referanse() {
+        var bg = lagBeregningsgrunnlag();
+        var periode = lagPeriode(bg, PERIODE_FOM, null);
+        var ref = InternArbeidsforholdRefDto.namedRef("felles");
+        var annenArbeidsgiver = "999999999";
+        leggTilAndel(periode, ORGNR, ref, AndelKilde.PROSESS_START, 1L);
+        leggTilAndel(periode, annenArbeidsgiver, ref, AndelKilde.PROSESS_PERIODISERING, 2L);
+
+        assertThat(mapTilkommet(bg, ORGNR, ref)).isFalse();
+        assertThat(mapTilkommet(bg, annenArbeidsgiver, ref)).isTrue();
+    }
+
+    @Test
+    void null_og_nullref_matcher_bare_uspesifisert_referanse_hos_samme_arbeidsgiver() {
+        var bg = lagBeregningsgrunnlag();
+        var periode = lagPeriode(bg, PERIODE_FOM, null);
+        var annenArbeidsgiver = "999999999";
+        leggTilAndel(periode, ORGNR, InternArbeidsforholdRefDto.namedRef("spesifisert"), AndelKilde.PROSESS_START, 1L);
+        leggTilAndel(periode, annenArbeidsgiver, InternArbeidsforholdRefDto.nullRef(), AndelKilde.PROSESS_START, 2L);
+
+        assertThat(mapTilkommet(bg, ORGNR, null)).isTrue();
+        assertThat(mapTilkommet(bg, ORGNR, InternArbeidsforholdRefDto.nullRef())).isTrue();
+        assertThat(mapTilkommet(bg, annenArbeidsgiver, null)).isFalse();
+        assertThat(mapTilkommet(bg, annenArbeidsgiver, InternArbeidsforholdRefDto.nullRef())).isFalse();
+    }
+
+    @Test
+    void manglende_beregningsgrunnlag_eller_perioder_gir_false() {
+        var andel = lagRefusjonsandel(ORGNR, null);
+        var fordeling = new FordelingGrunnlag(List.of(andel));
+
+        assertThat(guiTjeneste.lagFordelingsgrunnlagDto(fordeling, Optional.empty()).refusjonsandeler())
+            .extracting(RefusjonsandelDto::erTilkommetAndel).containsExactly(false);
+        assertThat(mapTilkommet(lagBeregningsgrunnlag(), ORGNR, null)).isFalse();
+    }
+
+    @Test
+    void endret_im_periode_eller_overstyrt_beløp_gjør_ikke_eksisterende_andel_tilkommet() {
+        var bg = lagBeregningsgrunnlag();
+        var periode = lagPeriode(bg, PERIODE_FOM, null);
+        var ref = InternArbeidsforholdRefDto.namedRef("eksisterende");
+        var andel = leggTilAndel(periode, ORGNR, ref, AndelKilde.PROSESS_START, 1L);
+        BeregningsgrunnlagPrStatusOgAndelDto.Builder.oppdatere(andel).medOverstyrtPrÅr(Beløp.fra(500000)).build(periode);
+        var refusjon = new Refusjonsandel(Arbeidsgiver.virksomhet(ORGNR), ref, RefusjonKilde.INNTEKTSMELDING,
+            new JournalpostId("ny-journalpost"),
+            List.of(new Refusjonsperiode(Intervall.fraOgMed(PERIODE_TOM.plusDays(1)), Beløp.fra(2000), RefusjonUtfall.INNVILGET, null)));
+
+        var resultat = guiTjeneste.lagFordelingsgrunnlagDto(new FordelingGrunnlag(List.of(refusjon)), Optional.of(bg));
+
+        assertThat(resultat.refusjonsandeler().getFirst().erTilkommetAndel()).isFalse();
+    }
+
+    private boolean mapTilkommet(BeregningsgrunnlagDto bg, String orgnr, InternArbeidsforholdRefDto ref) {
+        return guiTjeneste.lagFordelingsgrunnlagDto(new FordelingGrunnlag(List.of(lagRefusjonsandel(orgnr, ref))), Optional.of(bg))
+            .refusjonsandeler().getFirst().erTilkommetAndel();
+    }
+
+    private static Refusjonsandel lagRefusjonsandel(String orgnr, InternArbeidsforholdRefDto ref) {
+        return new Refusjonsandel(Arbeidsgiver.virksomhet(orgnr), ref, RefusjonKilde.SAKSBEHANDLER, null, List.of());
+    }
+
+    private static BeregningsgrunnlagDto lagBeregningsgrunnlag() {
+        return BeregningsgrunnlagDto.builder().medSkjæringstidspunkt(PERIODE_FOM).build();
+    }
+
+    private static BeregningsgrunnlagPeriodeDto lagPeriode(BeregningsgrunnlagDto bg, LocalDate fom, LocalDate tom) {
+        return BeregningsgrunnlagPeriodeDto.ny().medBeregningsgrunnlagPeriode(fom, tom).build(bg);
+    }
+
+    private static BeregningsgrunnlagPrStatusOgAndelDto leggTilAndel(BeregningsgrunnlagPeriodeDto periode, String orgnr,
+        InternArbeidsforholdRefDto ref, AndelKilde kilde, Long andelsnr) {
+        return BeregningsgrunnlagPrStatusOgAndelDto.ny().medAndelsnr(andelsnr)
+            .medAktivitetStatus(AktivitetStatus.ARBEIDSTAKER).medInntektskategori(Inntektskategori.ARBEIDSTAKER)
+            .medKilde(kilde).medBGAndelArbeidsforhold(BGAndelArbeidsforholdDto.builder()
+                .medArbeidsgiver(Arbeidsgiver.virksomhet(orgnr)).medArbeidsforholdRef(ref))
+            .build(periode);
     }
 }
