@@ -40,10 +40,10 @@ public class FordelingsgrunnlagDtoTjeneste {
                 andel.kilde(),
                 andel.journalpostId(),
                 refusjonsperioder,
-                erTilkommetArbeidsforhold(andel, beregningsgrunnlag));
+                erTilkommetAndel(andel, beregningsgrunnlag));
     }
 
-    private static boolean erTilkommetArbeidsforhold(Refusjonsandel refusjonsandel,
+    private static boolean erTilkommetAndel(Refusjonsandel refusjonsandel,
                                                     Optional<BeregningsgrunnlagDto> beregningsgrunnlag) {
         return beregningsgrunnlag
             .flatMap(bg -> bg.getBeregningsgrunnlagPerioder().stream().findFirst())

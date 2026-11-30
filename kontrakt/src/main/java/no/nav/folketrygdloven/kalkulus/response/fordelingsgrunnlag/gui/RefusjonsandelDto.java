@@ -26,7 +26,7 @@ public record RefusjonsandelDto(
         @Valid @NotNull RefusjonKilde kilde,
         @Valid JournalpostId journalpostId,
         @NotNull List<@Valid RefusjonsperiodeDto> refusjonsperioder,
-        boolean erTilkommetArbeidsforhold) {
+        boolean erTilkommetAndel) {
 
     public RefusjonsandelDto(String arbeidsgiverIdent, String arbeidsforholdId, RefusjonKilde kilde,
                             JournalpostId journalpostId, List<RefusjonsperiodeDto> refusjonsperioder) {

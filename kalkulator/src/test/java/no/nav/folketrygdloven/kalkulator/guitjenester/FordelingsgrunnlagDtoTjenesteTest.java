@@ -186,7 +186,7 @@ class FordelingsgrunnlagDtoTjenesteTest {
         var fordeling = new FordelingGrunnlag(List.of(andel));
 
         assertThat(guiTjeneste.lagFordelingsgrunnlagDto(fordeling, Optional.empty()).refusjonsandeler())
-            .extracting(RefusjonsandelDto::erTilkommetArbeidsforhold).containsExactly(false);
+            .extracting(RefusjonsandelDto::erTilkommetAndel).containsExactly(false);
         assertThat(mapTilkommet(lagBeregningsgrunnlag(), ORGNR, null)).isFalse();
     }
 
@@ -204,13 +204,13 @@ class FordelingsgrunnlagDtoTjenesteTest {
 
         var resultat = guiTjeneste.lagFordelingsgrunnlagDto(new FordelingGrunnlag(List.of(refusjon)), Optional.of(bg));
 
-        assertThat(resultat.refusjonsandeler().getFirst().erTilkommetArbeidsforhold()).isFalse();
+        assertThat(resultat.refusjonsandeler().getFirst().erTilkommetAndel()).isFalse();
         assertThat(resultat.refusjonsandeler().getFirst().refusjonsperioder().getFirst().fom()).isEqualTo(PERIODE_TOM.plusDays(1));
     }
 
     private boolean mapTilkommet(BeregningsgrunnlagDto bg, String orgnr, InternArbeidsforholdRefDto ref) {
         return guiTjeneste.lagFordelingsgrunnlagDto(new FordelingGrunnlag(List.of(lagRefusjonsandel(orgnr, ref))), Optional.of(bg))
-            .refusjonsandeler().getFirst().erTilkommetArbeidsforhold();
+            .refusjonsandeler().getFirst().erTilkommetAndel();
     }
 
     private static Refusjonsandel lagRefusjonsandel(String orgnr, InternArbeidsforholdRefDto ref) {
