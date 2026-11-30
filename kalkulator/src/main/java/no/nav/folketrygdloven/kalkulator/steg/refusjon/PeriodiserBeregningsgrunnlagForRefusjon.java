@@ -58,13 +58,11 @@ public final class PeriodiserBeregningsgrunnlagForRefusjon {
     }
 
     private static LocalDateTimeline<Refusjonsperiode> lagTidslinje(Refusjonsandel refusjonsandel) {
-        var refusjonssegmenter = refusjonsandel.refusjonsperioder().stream().map(refusjonsperiode -> {
-            mapUtfall(refusjonsperiode);
-            if (refusjonsperiode.refusjonPrMnd() == null || refusjonsperiode.refusjonPrMnd().compareTo(Beløp.ZERO) < 0) {
-                throw new IllegalArgumentException("Refusjonsperioden må ha et ikke-negativt månedsbeløp.");
-            }
-            return new LocalDateSegment<>(refusjonsperiode.periode().getFomDato(), refusjonsperiode.periode().getTomDato(), refusjonsperiode);
-        }).toList();
+        refusjonsandel.refusjonsperioder().forEach(PeriodiserBeregningsgrunnlagForRefusjon::validerRefusjonsperiode);
+        var refusjonssegmenter = refusjonsandel.refusjonsperioder().stream()
+            .map(refusjonsperiode -> new LocalDateSegment<>(refusjonsperiode.periode().getFomDato(),
+                refusjonsperiode.periode().getTomDato(), refusjonsperiode))
+            .toList();
         return new LocalDateTimeline<>(refusjonssegmenter);
     }
 
@@ -78,7 +76,7 @@ public final class PeriodiserBeregningsgrunnlagForRefusjon {
 
     private static void leggTilPeriodeÅrsaker(LocalDateTimeline<Refusjonsperiode> refusjonstidslinje,
                                                Map<LocalDate, List<PeriodeÅrsak>> periodeÅrsakerPerDato) {
-        var førsteDatoITidslinjen = refusjonstidslinje.isEmpty() ? null : refusjonstidslinje.getMinLocalDate();
+        var førsteDatoITidslinjen = refusjonstidslinje.getMinLocalDate();
         refusjonstidslinje.segmenter().forEach(refusjonssegment -> {
             var refusjonsperiode = refusjonssegment.getValue();
             if (!(refusjonssegment.getFom().equals(førsteDatoITidslinjen) && refusjonsperiode.refusjonPrMnd().erNullEller0())) {
@@ -251,10 +249,16 @@ public final class PeriodiserBeregningsgrunnlagForRefusjon {
         return beløp.map(b -> skalNullstille ? Beløp.ZERO : b).orElse(null);
     }
 
-    private static Utfall mapUtfall(Refusjonsperiode periode) {
+    private static void validerRefusjonsperiode(Refusjonsperiode periode) {
         if (periode.utfall() == null) {
             throw new IllegalArgumentException("Refusjonsperioden mangler utfall.");
         }
+        if (periode.refusjonPrMnd() == null || periode.refusjonPrMnd().compareTo(Beløp.ZERO) < 0) {
+            throw new IllegalArgumentException("Refusjonsperioden må ha et ikke-negativt månedsbeløp.");
+        }
+    }
+
+    private static Utfall mapUtfall(Refusjonsperiode periode) {
         return switch (periode.utfall()) {
             case INNVILGET, REDUSERT -> Utfall.GODKJENT;
             case AVSLÅTT -> Utfall.UNDERKJENT;

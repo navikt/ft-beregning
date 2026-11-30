@@ -162,8 +162,8 @@ class RefusjonsmodellTest {
         void like_referanseverdier_i_ulike_objekter_regnes_som_duplikater() {
             var førsteRef = InternArbeidsforholdRefDto.namedRef("A-1");
             var andreRef = InternArbeidsforholdRefDto.ref(førsteRef.getUUIDReferanse());
-            var førsteAndel = new Refusjonsandel(ARBEIDSGIVER, førsteRef, RefusjonKilde.SAKSBEHANDLER, null, List.of());
-            var andreAndel = new Refusjonsandel(ARBEIDSGIVER, andreRef, RefusjonKilde.SAKSBEHANDLER, null, List.of());
+            var førsteAndel = new Refusjonsandel(ARBEIDSGIVER, førsteRef, RefusjonKilde.SAKSBEHANDLER, null, List.of(new Refusjonsperiode(Intervall.fraOgMedTilOgMed(LocalDate.now(), LocalDate.now()), Beløp.ZERO, RefusjonUtfall.INNVILGET, null)));
+            var andreAndel = new Refusjonsandel(ARBEIDSGIVER, andreRef, RefusjonKilde.SAKSBEHANDLER, null, List.of(new Refusjonsperiode(Intervall.fraOgMedTilOgMed(LocalDate.now(), LocalDate.now()), Beløp.ZERO, RefusjonUtfall.INNVILGET, null)));
             var andeler = List.of(førsteAndel, andreAndel);
 
             assertThatThrownBy(() -> new FordelingGrunnlag(andeler))
@@ -174,7 +174,7 @@ class RefusjonsmodellTest {
         @Test
         void nullreferanse_er_en_egen_nøkkel_ikke_et_vilkårlig_arbeidsforhold() {
             var utenSpesifiktArbeidsforhold = new Refusjonsandel(ARBEIDSGIVER, InternArbeidsforholdRefDto.nullRef(),
-                    RefusjonKilde.SAKSBEHANDLER, null, List.of());
+                    RefusjonKilde.SAKSBEHANDLER, null, List.of(new Refusjonsperiode(Intervall.fraOgMedTilOgMed(LocalDate.now(), LocalDate.now()), Beløp.ZERO, RefusjonUtfall.INNVILGET, null)));
             var spesifiktArbeidsforhold = andel("A-1", RefusjonKilde.SAKSBEHANDLER, null);
             var grunnlag = new FordelingGrunnlag(List.of(utenSpesifiktArbeidsforhold, spesifiktArbeidsforhold));
             var duplikateAndeler = List.of(utenSpesifiktArbeidsforhold, utenSpesifiktArbeidsforhold);
@@ -236,7 +236,7 @@ class RefusjonsmodellTest {
         private Refusjonsandel andel(Arbeidsgiver arbeidsgiver, String referanseSeed, RefusjonKilde kilde,
                                      JournalpostId journalpostId) {
             return new Refusjonsandel(arbeidsgiver, InternArbeidsforholdRefDto.namedRef(referanseSeed), kilde,
-                    journalpostId, List.of());
+                    journalpostId, List.of(new Refusjonsperiode(Intervall.fraOgMedTilOgMed(LocalDate.now(), LocalDate.now()), Beløp.ZERO, RefusjonUtfall.INNVILGET, null)));
         }
 
         private Refusjonsperiode periode(String fom, String tom, String refusjonPrMnd) {
