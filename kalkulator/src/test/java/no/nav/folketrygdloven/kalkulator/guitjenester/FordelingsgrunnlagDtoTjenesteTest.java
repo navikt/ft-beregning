@@ -215,7 +215,8 @@ class FordelingsgrunnlagDtoTjenesteTest {
     }
 
     private static Refusjonsandel lagRefusjonsandel(String orgnr, InternArbeidsforholdRefDto ref) {
-        return new Refusjonsandel(Arbeidsgiver.virksomhet(orgnr), ref, RefusjonKilde.SAKSBEHANDLER, null, List.of());
+        return new Refusjonsandel(Arbeidsgiver.virksomhet(orgnr), ref, RefusjonKilde.SAKSBEHANDLER, null,
+            List.of(new Refusjonsperiode(Intervall.fraOgMed(PERIODE_FOM), Beløp.fra(1000), RefusjonUtfall.INNVILGET, null)));
     }
 
     private static BeregningsgrunnlagDto lagBeregningsgrunnlag() {
