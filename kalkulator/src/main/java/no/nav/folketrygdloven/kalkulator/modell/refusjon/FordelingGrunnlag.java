@@ -21,15 +21,21 @@ public record FordelingGrunnlag(List<Refusjonsandel> refusjonsandeler) {
     }
 
     public List<Refusjonsandel> hentGjeldendeAndeler() {
-        var gjeldendeAndeler = new ArrayList<Refusjonsandel>();
-        refusjonsandeler.stream().filter(andel -> andel.kilde().equals(RefusjonKilde.SAKSBEHANDLER)).forEach(gjeldendeAndeler::add);
-        refusjonsandeler.stream()
-            .filter(andel -> andel.kilde().equals(RefusjonKilde.INNTEKTSMELDING))
-            .filter(andel -> gjeldendeAndeler.stream()
-                .noneMatch(sbhAndel -> sbhAndel.arbeidsgiver().equals(andel.arbeidsgiver())
-                    && sbhAndel.arbeidsforholdRef().equals(andel.arbeidsforholdRef())))
-            .forEach(gjeldendeAndeler::add);
+        var saksbehandlerAndeler = refusjonsandeler.stream()
+            .filter(andel -> andel.kilde().equals(RefusjonKilde.SAKSBEHANDLER))
+            .toList();
+        var gjeldendeAndeler = new ArrayList<>(saksbehandlerAndeler);
+        gjeldendeAndeler.addAll(hentIMAndelerUtenSbhAndelForSammeArbeidsgiver(saksbehandlerAndeler));
         return gjeldendeAndeler;
+    }
+
+    private List<Refusjonsandel> hentIMAndelerUtenSbhAndelForSammeArbeidsgiver(List<Refusjonsandel> saksbehandlerAndeler) {
+        return refusjonsandeler.stream()
+            .filter(andel -> andel.kilde().equals(RefusjonKilde.INNTEKTSMELDING))
+            .filter(andel -> saksbehandlerAndeler.stream()
+                .noneMatch(saksbehandlerAndel -> saksbehandlerAndel.arbeidsgiver().equals(andel.arbeidsgiver())
+                    && saksbehandlerAndel.arbeidsforholdRef().equals(andel.arbeidsforholdRef())))
+            .toList();
     }
 
     @Override

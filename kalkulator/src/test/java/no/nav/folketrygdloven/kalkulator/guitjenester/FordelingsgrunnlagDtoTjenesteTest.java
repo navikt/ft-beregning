@@ -185,7 +185,7 @@ class FordelingsgrunnlagDtoTjenesteTest {
 
     @Test
     void manglende_beregningsgrunnlag_eller_perioder_gir_false() {
-        var andel = lagRefusjonsandel(ORGNR, null);
+        var andel = lagRefusjonsandelForSbh(ORGNR, null);
         var fordeling = new FordelingGrunnlag(List.of(andel));
 
         assertThat(guiTjeneste.lagFordelingsgrunnlagDto(fordeling, Optional.empty()).refusjonsandeler())
@@ -210,11 +210,11 @@ class FordelingsgrunnlagDtoTjenesteTest {
     }
 
     private boolean mapTilkommet(BeregningsgrunnlagDto bg, String orgnr, InternArbeidsforholdRefDto ref) {
-        return guiTjeneste.lagFordelingsgrunnlagDto(new FordelingGrunnlag(List.of(lagRefusjonsandel(orgnr, ref))), Optional.of(bg))
+        return guiTjeneste.lagFordelingsgrunnlagDto(new FordelingGrunnlag(List.of(lagRefusjonsandelForSbh(orgnr, ref))), Optional.of(bg))
             .refusjonsandeler().getFirst().erTilkommetAndel();
     }
 
-    private static Refusjonsandel lagRefusjonsandel(String orgnr, InternArbeidsforholdRefDto ref) {
+    private static Refusjonsandel lagRefusjonsandelForSbh(String orgnr, InternArbeidsforholdRefDto ref) {
         return new Refusjonsandel(Arbeidsgiver.virksomhet(orgnr), ref, RefusjonKilde.SAKSBEHANDLER, null,
             List.of(new Refusjonsperiode(Intervall.fraOgMed(PERIODE_FOM), Beløp.fra(1000), RefusjonUtfall.INNVILGET, null)));
     }

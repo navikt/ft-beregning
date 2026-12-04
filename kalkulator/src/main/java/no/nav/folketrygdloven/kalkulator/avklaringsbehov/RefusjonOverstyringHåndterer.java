@@ -23,16 +23,16 @@ public class RefusjonOverstyringHåndterer {
 
     public static RefusjonOverstyringResultat håndter(HåndterBeregningsgrunnlagInput input, OverstyrRefusjonDto refusjonDto) {
         var grunnlagBuilder = BeregningsgrunnlagGrunnlagDtoBuilder.oppdatere(input.getBeregningsgrunnlagGrunnlag());
-        var forrigeFordelingsGrunnlag = input.getFordelingGrunnlag().orElseThrow();
-        var nyttFordelingGrunnlag = lagNyttFordelingGrunnlag(forrigeFordelingsGrunnlag, refusjonDto);
+        var forrigeFordelingGrunnlag = input.getFordelingGrunnlag().orElseThrow();
+        var nyttFordelingGrunnlag = lagNyttFordelingGrunnlag(forrigeFordelingGrunnlag, refusjonDto);
         var nyttPeriodisertBeregningsgrunnlag = PeriodiserBeregningsgrunnlagForRefusjon.periodiser(input, nyttFordelingGrunnlag);
 
         grunnlagBuilder.medBeregningsgrunnlag(nyttPeriodisertBeregningsgrunnlag);
         return new RefusjonOverstyringResultat(nyttFordelingGrunnlag, grunnlagBuilder.build(input.getHåndteringTilstand()));
     }
 
-    static FordelingGrunnlag lagNyttFordelingGrunnlag(FordelingGrunnlag forrigeFordelingsGrunnlag, OverstyrRefusjonDto refusjonDto) {
-        var andeler = new ArrayList<>(forrigeFordelingsGrunnlag.refusjonsandeler());
+    static FordelingGrunnlag lagNyttFordelingGrunnlag(FordelingGrunnlag forrigeFordelingGrunnlag, OverstyrRefusjonDto refusjonDto) {
+        var andeler = new ArrayList<>(forrigeFordelingGrunnlag.refusjonsandeler());
 
         refusjonDto.getOverstyrteAndeler().stream()
             .filter(refusjonOverstyringAndel -> refusjonOverstyringAndel.kilde().equals(RefusjonKilde.SAKSBEHANDLER))

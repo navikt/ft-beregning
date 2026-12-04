@@ -15,8 +15,8 @@ public record Refusjonsandel(Arbeidsgiver arbeidsgiver, InternArbeidsforholdRefD
     public Refusjonsandel {
         arbeidsforholdRef = arbeidsforholdRef != null ? arbeidsforholdRef : InternArbeidsforholdRefDto.nullRef();
         refusjonsperioder = Collections.unmodifiableList(new ArrayList<>(refusjonsperioder));
-        if (refusjonsperioder.isEmpty()) {
-            throw new IllegalArgumentException("Kan ikke ha refusjonsandel uten refusjonsperioder");
+        if (kilde == RefusjonKilde.SAKSBEHANDLER && refusjonsperioder.isEmpty()) {
+            throw new IllegalArgumentException("Refusjonsandel fra saksbehandler må ha minst én refusjonsperiode.");
         }
         if (kilde == RefusjonKilde.INNTEKTSMELDING && journalpostId == null) {
             throw new IllegalArgumentException("Journalpost er påkrevd for kilde INNTEKTSMELDING.");

@@ -72,6 +72,26 @@ class RefusjonsgrunnlagTjenesteTest {
     private final RefusjonsgrunnlagTjeneste tjeneste = new RefusjonsgrunnlagTjeneste();
 
     @Test
+    void skal_bevare_inntektsmelding_med_opphør_før_startdato_uten_refusjonsperioder() {
+        var arbeidsgiver = virksomhet("999999999");
+        var input = input(inntektsmelding(arbeidsgiver, REF, "101", "1000")
+            .medRefusjon(Beløp.fra(1000), FOM.minusDays(1)).build());
+
+        var resultat = tjeneste.fastsettRefusjonsgrunnlag(input);
+
+        assertThat(resultat.fordelingGrunnlag().refusjonsandeler()).singleElement().satisfies(andel -> {
+            assertThat(andel.arbeidsgiver()).isEqualTo(arbeidsgiver);
+            assertThat(andel.arbeidsforholdRef()).isEqualTo(REF);
+            assertThat(andel.journalpostId()).isEqualTo(new JournalpostId("101"));
+            assertThat(andel.kilde()).isEqualTo(RefusjonKilde.INNTEKTSMELDING);
+            assertThat(andel.refusjonsperioder()).isEmpty();
+        });
+        var perioder = resultat.beregningsgrunnlag().getBeregningsgrunnlagPerioder();
+        assertThat(perioder).hasSize(1);
+        assertThat(perioder.getFirst().getBeregningsgrunnlagPrStatusOgAndelList()).isEmpty();
+    }
+
+    @Test
     void skal_periodisere_refusjon_på_eksisterende_andel() {
         var arbeidsgiver = virksomhet("999999999");
         var input = input(inntektsmelding(arbeidsgiver, REF, "101", "1234.56")

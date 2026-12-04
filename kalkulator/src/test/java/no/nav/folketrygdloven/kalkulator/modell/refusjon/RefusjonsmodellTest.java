@@ -120,23 +120,23 @@ class RefusjonsmodellTest {
 
         @Test
         void journalpostkrav_for_kildene() {
-            var inntektsmelding = andel("A-1", RefusjonKilde.INNTEKTSMELDING, JOURNALPOST);
-            var saksbehandler = andel("A-1", RefusjonKilde.SAKSBEHANDLER, null);
+            var inntektsmelding = lagRefusjonsandel("A-1", RefusjonKilde.INNTEKTSMELDING, JOURNALPOST);
+            var saksbehandler = lagRefusjonsandel("A-1", RefusjonKilde.SAKSBEHANDLER, null);
 
             assertThat(inntektsmelding.journalpostId()).isEqualTo(JOURNALPOST);
             assertThat(saksbehandler.journalpostId()).isNull();
-            assertThatThrownBy(() -> andel("A-1", RefusjonKilde.INNTEKTSMELDING, null))
+            assertThatThrownBy(() -> lagRefusjonsandel("A-1", RefusjonKilde.INNTEKTSMELDING, null))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage("Journalpost er påkrevd for kilde INNTEKTSMELDING.");
-            assertThatThrownBy(() -> andel("A-1", RefusjonKilde.SAKSBEHANDLER, JOURNALPOST))
+            assertThatThrownBy(() -> lagRefusjonsandel("A-1", RefusjonKilde.SAKSBEHANDLER, JOURNALPOST))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage("Journalpost er ikke tillatt for kilde SAKSBEHANDLER.");
         }
 
         @Test
         void samme_arbeidsgiver_og_arbeidsforhold_med_ulike_kilder_godtas() {
-            var inntektsmelding = andel("A-1", RefusjonKilde.INNTEKTSMELDING, JOURNALPOST);
-            var saksbehandler = andel("A-1", RefusjonKilde.SAKSBEHANDLER, null);
+            var inntektsmelding = lagRefusjonsandel("A-1", RefusjonKilde.INNTEKTSMELDING, JOURNALPOST);
+            var saksbehandler = lagRefusjonsandel("A-1", RefusjonKilde.SAKSBEHANDLER, null);
 
             var grunnlag = new FordelingGrunnlag(List.of(inntektsmelding, saksbehandler));
 
@@ -144,11 +144,27 @@ class RefusjonsmodellTest {
         }
 
         @Test
+        void gjeldende_andeler_prioriterer_saksbehandler_andeler_for_samme_arbeidsforhold() {
+            var overstyrtInntektsmelding = lagRefusjonsandel("A-1", RefusjonKilde.INNTEKTSMELDING, JOURNALPOST);
+            var annenArbeidsgiver = lagRefusjonsandel(ANNEN_ARBEIDSGIVER, "A-1", RefusjonKilde.INNTEKTSMELDING, ANNEN_JOURNALPOST);
+            var saksbehandler = lagRefusjonsandel("A-1", RefusjonKilde.SAKSBEHANDLER, null);
+            var annetArbeidsforhold = lagRefusjonsandel("A-2", RefusjonKilde.INNTEKTSMELDING, JOURNALPOST);
+            var ekstraSaksbehandler = lagRefusjonsandel("A-3", RefusjonKilde.SAKSBEHANDLER, null);
+            var grunnlag = new FordelingGrunnlag(List.of(
+                    overstyrtInntektsmelding, annenArbeidsgiver, saksbehandler, annetArbeidsforhold, ekstraSaksbehandler));
+
+            var gjeldendeAndeler = grunnlag.hentGjeldendeAndeler();
+
+            assertThat(gjeldendeAndeler)
+                    .containsExactly(saksbehandler, ekstraSaksbehandler, annenArbeidsgiver, annetArbeidsforhold);
+        }
+
+        @Test
         void samme_triple_avvises_også_når_journalpostene_er_ulike() {
-            var inntektsmelding = andel("A-1", RefusjonKilde.INNTEKTSMELDING, JOURNALPOST);
-            var saksbehandler = andel("A-1", RefusjonKilde.SAKSBEHANDLER, null);
-            var inntektsmeldingsandeler = List.of(inntektsmelding, andel("A-1", RefusjonKilde.INNTEKTSMELDING, ANNEN_JOURNALPOST));
-            var saksbehandlerandeler = List.of(saksbehandler, andel("A-1", RefusjonKilde.SAKSBEHANDLER, null));
+            var inntektsmelding = lagRefusjonsandel("A-1", RefusjonKilde.INNTEKTSMELDING, JOURNALPOST);
+            var saksbehandler = lagRefusjonsandel("A-1", RefusjonKilde.SAKSBEHANDLER, null);
+            var inntektsmeldingsandeler = List.of(inntektsmelding, lagRefusjonsandel("A-1", RefusjonKilde.INNTEKTSMELDING, ANNEN_JOURNALPOST));
+            var saksbehandlerandeler = List.of(saksbehandler, lagRefusjonsandel("A-1", RefusjonKilde.SAKSBEHANDLER, null));
 
             assertThatThrownBy(() -> new FordelingGrunnlag(inntektsmeldingsandeler))
                     .isInstanceOf(IllegalArgumentException.class)
@@ -162,8 +178,8 @@ class RefusjonsmodellTest {
         void like_referanseverdier_i_ulike_objekter_regnes_som_duplikater() {
             var førsteRef = InternArbeidsforholdRefDto.namedRef("A-1");
             var andreRef = InternArbeidsforholdRefDto.ref(førsteRef.getUUIDReferanse());
-            var førsteAndel = new Refusjonsandel(ARBEIDSGIVER, førsteRef, RefusjonKilde.SAKSBEHANDLER, null, List.of(new Refusjonsperiode(Intervall.fraOgMedTilOgMed(LocalDate.now(), LocalDate.now()), Beløp.ZERO, RefusjonUtfall.INNVILGET, null)));
-            var andreAndel = new Refusjonsandel(ARBEIDSGIVER, andreRef, RefusjonKilde.SAKSBEHANDLER, null, List.of(new Refusjonsperiode(Intervall.fraOgMedTilOgMed(LocalDate.now(), LocalDate.now()), Beløp.ZERO, RefusjonUtfall.INNVILGET, null)));
+            var førsteAndel = new Refusjonsandel(ARBEIDSGIVER, førsteRef, RefusjonKilde.SAKSBEHANDLER, null, List.of(lagStandardPeriode()));
+            var andreAndel = new Refusjonsandel(ARBEIDSGIVER, andreRef, RefusjonKilde.SAKSBEHANDLER, null, List.of(lagStandardPeriode()));
             var andeler = List.of(førsteAndel, andreAndel);
 
             assertThatThrownBy(() -> new FordelingGrunnlag(andeler))
@@ -174,8 +190,8 @@ class RefusjonsmodellTest {
         @Test
         void nullreferanse_er_en_egen_nøkkel_ikke_et_vilkårlig_arbeidsforhold() {
             var utenSpesifiktArbeidsforhold = new Refusjonsandel(ARBEIDSGIVER, InternArbeidsforholdRefDto.nullRef(),
-                    RefusjonKilde.SAKSBEHANDLER, null, List.of(new Refusjonsperiode(Intervall.fraOgMedTilOgMed(LocalDate.now(), LocalDate.now()), Beløp.ZERO, RefusjonUtfall.INNVILGET, null)));
-            var spesifiktArbeidsforhold = andel("A-1", RefusjonKilde.SAKSBEHANDLER, null);
+                    RefusjonKilde.SAKSBEHANDLER, null, List.of(lagStandardPeriode()));
+            var spesifiktArbeidsforhold = lagRefusjonsandel("A-1", RefusjonKilde.SAKSBEHANDLER, null);
             var grunnlag = new FordelingGrunnlag(List.of(utenSpesifiktArbeidsforhold, spesifiktArbeidsforhold));
             var duplikateAndeler = List.of(utenSpesifiktArbeidsforhold, utenSpesifiktArbeidsforhold);
 
@@ -188,11 +204,11 @@ class RefusjonsmodellTest {
         @Test
         void ulike_arbeidsgivere_og_arbeidsforhold_godtas() {
             var sammeArbeidsforholdUlikArbeidsgiver = new FordelingGrunnlag(List.of(
-                    andel(ARBEIDSGIVER, "A-1", RefusjonKilde.SAKSBEHANDLER, null),
-                    andel(ANNEN_ARBEIDSGIVER, "A-1", RefusjonKilde.SAKSBEHANDLER, null)));
+                    lagRefusjonsandel(ARBEIDSGIVER, "A-1", RefusjonKilde.SAKSBEHANDLER, null),
+                    lagRefusjonsandel(ANNEN_ARBEIDSGIVER, "A-1", RefusjonKilde.SAKSBEHANDLER, null)));
             var sammeArbeidsgiverUliktArbeidsforhold = new FordelingGrunnlag(List.of(
-                    andel(ARBEIDSGIVER, "A-1", RefusjonKilde.SAKSBEHANDLER, null),
-                    andel(ARBEIDSGIVER, "A-2", RefusjonKilde.SAKSBEHANDLER, null)));
+                    lagRefusjonsandel(ARBEIDSGIVER, "A-1", RefusjonKilde.SAKSBEHANDLER, null),
+                    lagRefusjonsandel(ARBEIDSGIVER, "A-2", RefusjonKilde.SAKSBEHANDLER, null)));
 
             assertThat(sammeArbeidsforholdUlikArbeidsgiver.refusjonsandeler()).hasSize(2);
             assertThat(sammeArbeidsgiverUliktArbeidsforhold.refusjonsandeler()).hasSize(2);
@@ -229,14 +245,20 @@ class RefusjonsmodellTest {
             assertThatThrownBy(refusjonsperioder::clear).isInstanceOf(UnsupportedOperationException.class);
         }
 
-        private Refusjonsandel andel(String referanseSeed, RefusjonKilde kilde, JournalpostId journalpostId) {
-            return andel(ARBEIDSGIVER, referanseSeed, kilde, journalpostId);
+        private Refusjonsandel lagRefusjonsandel(String referanseSeed, RefusjonKilde kilde, JournalpostId journalpostId) {
+            return lagRefusjonsandel(ARBEIDSGIVER, referanseSeed, kilde, journalpostId);
         }
 
-        private Refusjonsandel andel(Arbeidsgiver arbeidsgiver, String referanseSeed, RefusjonKilde kilde,
+        private Refusjonsandel lagRefusjonsandel(Arbeidsgiver arbeidsgiver, String referanseSeed, RefusjonKilde kilde,
                                      JournalpostId journalpostId) {
             return new Refusjonsandel(arbeidsgiver, InternArbeidsforholdRefDto.namedRef(referanseSeed), kilde,
-                    journalpostId, List.of(new Refusjonsperiode(Intervall.fraOgMedTilOgMed(LocalDate.now(), LocalDate.now()), Beløp.ZERO, RefusjonUtfall.INNVILGET, null)));
+                    journalpostId, List.of(lagStandardPeriode()));
+        }
+
+        private Refusjonsperiode lagStandardPeriode() {
+            return new Refusjonsperiode(
+                    Intervall.fraOgMedTilOgMed(LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 31)),
+                    Beløp.ZERO, RefusjonUtfall.INNVILGET, null);
         }
 
         private Refusjonsperiode periode(String fom, String tom, String refusjonPrMnd) {
