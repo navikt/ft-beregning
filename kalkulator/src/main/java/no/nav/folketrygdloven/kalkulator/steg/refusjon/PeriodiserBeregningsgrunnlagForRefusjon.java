@@ -4,8 +4,8 @@ import static no.nav.fpsak.tidsserie.LocalDateInterval.TIDENES_ENDE;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -30,11 +30,9 @@ import no.nav.folketrygdloven.kalkulus.kodeverk.AktivitetStatus;
 import no.nav.folketrygdloven.kalkulus.kodeverk.AndelKilde;
 import no.nav.folketrygdloven.kalkulus.kodeverk.OpptjeningAktivitetType;
 import no.nav.folketrygdloven.kalkulus.kodeverk.PeriodeÅrsak;
+import no.nav.folketrygdloven.kalkulus.kodeverk.RefusjonKilde;
 import no.nav.folketrygdloven.kalkulus.kodeverk.RefusjonUtfall;
 import no.nav.folketrygdloven.kalkulus.kodeverk.Utfall;
-import no.nav.fpsak.tidsserie.LocalDateInterval;
-import no.nav.fpsak.tidsserie.LocalDateSegment;
-import no.nav.fpsak.tidsserie.LocalDateTimeline;
 
 public final class PeriodiserBeregningsgrunnlagForRefusjon {
 
@@ -42,209 +40,189 @@ public final class PeriodiserBeregningsgrunnlagForRefusjon {
     }
 
     public static BeregningsgrunnlagDto periodiser(BeregningsgrunnlagInput input, FordelingGrunnlag fordelingGrunnlag) {
-        var eksisterendeBeregningsgrunnlag = Objects.requireNonNull(input.getBeregningsgrunnlag(),
-            "Beregningsgrunnlag må være satt.");
+        var eksisterendeBeregningsgrunnlag = Objects.requireNonNull(input.getBeregningsgrunnlag(), "Beregningsgrunnlag må være satt.");
         var skjæringstidspunkt = eksisterendeBeregningsgrunnlag.getSkjæringstidspunkt();
-        var refusjonstidslinjerPerAndel = lagTidslinjer(fordelingGrunnlag);
-        var periodeÅrsakerPerDato = finnPeriodeÅrsaker(refusjonstidslinjerPerAndel);
+        var gjeldendeRefusjonAndeler = fordelingGrunnlag.hentGjeldendeAndeler();
+        var periodeÅrsakerPerDato = finnPeriodeÅrsaker(gjeldendeRefusjonAndeler);
         var grunnlagBuilder = BeregningsgrunnlagDto.builder(eksisterendeBeregningsgrunnlag).fjernAllePerioder();
 
-        eksisterendeBeregningsgrunnlag.getBeregningsgrunnlagPerioder().stream()
-            .flatMap(periode -> periodiserPeriode(input, periode, refusjonstidslinjerPerAndel, periodeÅrsakerPerDato,
-                skjæringstidspunkt).stream())
+        eksisterendeBeregningsgrunnlag.getBeregningsgrunnlagPerioder()
+            .stream()
+            .flatMap(periode -> periodiserPeriode(input, periode, gjeldendeRefusjonAndeler, periodeÅrsakerPerDato, skjæringstidspunkt).stream())
             .forEach(grunnlagBuilder::leggTilBeregningsgrunnlagPeriode);
 
         return grunnlagBuilder.build();
     }
 
-    private static Map<Refusjonsandel, LocalDateTimeline<Refusjonsperiode>> lagTidslinjer(FordelingGrunnlag fordelingGrunnlag) {
-        var refusjonstidslinjerPerAndel = new LinkedHashMap<Refusjonsandel, LocalDateTimeline<Refusjonsperiode>>();
-        fordelingGrunnlag.refusjonsandeler().forEach(refusjonsandel -> {
-            var refusjonstidslinje = lagTidslinje(refusjonsandel);
-            if (refusjonstidslinjerPerAndel.entrySet().stream()
-                .anyMatch(eksisterende -> eksisterende.getKey().arbeidsgiver().equals(refusjonsandel.arbeidsgiver())
-                    && eksisterende.getKey().arbeidsforholdRef().equals(refusjonsandel.arbeidsforholdRef())
-                    && !eksisterende.getValue().intersection(refusjonstidslinje).isEmpty())) {
-                throw new IllegalArgumentException("Overlappende refusjonsperioder for samme arbeidsforhold.");
-            }
-            refusjonstidslinjerPerAndel.put(refusjonsandel, refusjonstidslinje);
-        });
-        return refusjonstidslinjerPerAndel;
-    }
-
-    private static LocalDateTimeline<Refusjonsperiode> lagTidslinje(Refusjonsandel refusjonsandel) {
-        var refusjonssegmenter = refusjonsandel.refusjonsperioder().stream().map(refusjonsperiode -> {
-            mapUtfall(refusjonsperiode);
-            if (refusjonsperiode.refusjonPrMnd() == null || refusjonsperiode.refusjonPrMnd().compareTo(Beløp.ZERO) < 0) {
-                throw new IllegalArgumentException("Refusjonsperioden må ha et ikke-negativt månedsbeløp.");
-            }
-            return new LocalDateSegment<>(refusjonsperiode.periode().getFomDato(), refusjonsperiode.periode().getTomDato(), refusjonsperiode);
-        }).toList();
-        return new LocalDateTimeline<>(refusjonssegmenter);
-    }
-
-    private static Map<LocalDate, List<PeriodeÅrsak>> finnPeriodeÅrsaker(
-        Map<Refusjonsandel, LocalDateTimeline<Refusjonsperiode>> refusjonstidslinjerPerAndel) {
+    private static Map<LocalDate, List<PeriodeÅrsak>> finnPeriodeÅrsaker(List<Refusjonsandel> gjeldendeAndeler) {
         var periodeÅrsakerPerDato = new TreeMap<LocalDate, List<PeriodeÅrsak>>();
-        refusjonstidslinjerPerAndel.values()
-            .forEach(refusjonstidslinje -> leggTilPeriodeÅrsaker(refusjonstidslinje, periodeÅrsakerPerDato));
+        gjeldendeAndeler.stream().map(Refusjonsandel::refusjonsperioder).forEach(refusjonsperioder -> {
+            refusjonsperioder.forEach(PeriodiserBeregningsgrunnlagForRefusjon::validerRefusjonsperiode);
+            var sortertePerioder = refusjonsperioder.stream().sorted(Comparator.comparing(periode -> periode.periode().getFomDato())).toList();
+            validerIngenOverlapp(sortertePerioder);
+            leggTilPeriodeÅrsaker(sortertePerioder, periodeÅrsakerPerDato);
+        });
         return periodeÅrsakerPerDato;
     }
 
-    private static void leggTilPeriodeÅrsaker(LocalDateTimeline<Refusjonsperiode> refusjonstidslinje,
-                                               Map<LocalDate, List<PeriodeÅrsak>> periodeÅrsakerPerDato) {
-        var førsteDatoITidslinjen = refusjonstidslinje.isEmpty() ? null : refusjonstidslinje.getMinLocalDate();
-        refusjonstidslinje.segmenter().forEach(refusjonssegment -> {
-            var refusjonsperiode = refusjonssegment.getValue();
-            if (!(refusjonssegment.getFom().equals(førsteDatoITidslinjen) && refusjonsperiode.refusjonPrMnd().erNullEller0())) {
-                periodeÅrsakerPerDato.computeIfAbsent(refusjonssegment.getFom(), dato -> new ArrayList<>()).add(utledÅrsak(refusjonsperiode));
+    private static void leggTilPeriodeÅrsaker(List<Refusjonsperiode> refusjonsperioder, Map<LocalDate, List<PeriodeÅrsak>> periodeÅrsakerPerDato) {
+        for (var indeks = 0; indeks < refusjonsperioder.size(); indeks++) {
+            var refusjonsperiode = refusjonsperioder.get(indeks);
+            var periode = refusjonsperiode.periode();
+            if (!(indeks == 0 && refusjonsperiode.refusjonPrMnd().erNullEller0())) {
+                periodeÅrsakerPerDato.computeIfAbsent(periode.getFomDato(), _ -> new ArrayList<>()).add(utledÅrsak(refusjonsperiode));
             }
-            if (refusjonssegment.getTom().isBefore(TIDENES_ENDE)
-                && refusjonstidslinje.getSegment(new LocalDateInterval(refusjonssegment.getTom().plusDays(1),
-                    refusjonssegment.getTom().plusDays(1))) == null) {
-                periodeÅrsakerPerDato.computeIfAbsent(refusjonssegment.getTom().plusDays(1), dato -> new ArrayList<>())
-                    .add(PeriodeÅrsak.REFUSJON_OPPHØRER);
+            if (periode.getTomDato().isBefore(TIDENES_ENDE)) {
+                var dagenEtter = periode.getTomDato().plusDays(1);
+                var erSistePeriode = indeks + 1 == refusjonsperioder.size();
+                if (erSistePeriode || refusjonsperioder.get(indeks + 1).periode().getFomDato().isAfter(dagenEtter)) {
+                    periodeÅrsakerPerDato.computeIfAbsent(dagenEtter, _ -> new ArrayList<>()).add(PeriodeÅrsak.REFUSJON_OPPHØRER);
+                }
             }
-        });
+        }
     }
 
-    private static List<BeregningsgrunnlagPeriodeDto.Builder> periodiserPeriode(
-        BeregningsgrunnlagInput input,
-        BeregningsgrunnlagPeriodeDto opprinneligPeriode,
-        Map<Refusjonsandel, LocalDateTimeline<Refusjonsperiode>> refusjonstidslinjerPerAndel,
-        Map<LocalDate, List<PeriodeÅrsak>> periodeÅrsakerPerDato,
-        LocalDate skjæringstidspunkt) {
-        var refusjonsandelerPerAndelsnummer = finnMatchendeAndeler(opprinneligPeriode, refusjonstidslinjerPerAndel);
-        var periodestartdatoer = new TreeSet<LocalDate>();
-        periodestartdatoer.add(opprinneligPeriode.getBeregningsgrunnlagPeriodeFom());
-        periodeÅrsakerPerDato.keySet().stream().filter(opprinneligPeriode.getPeriode()::inkluderer).forEach(periodestartdatoer::add);
+    private static List<BeregningsgrunnlagPeriodeDto.Builder> periodiserPeriode(BeregningsgrunnlagInput input,
+                                                                                BeregningsgrunnlagPeriodeDto opprinneligPeriode,
+                                                                                List<Refusjonsandel> gjeldendeAndeler,
+                                                                                Map<LocalDate, List<PeriodeÅrsak>> periodeÅrsakerPerDato,
+                                                                                LocalDate skjæringstidspunkt) {
+        var refusjonsandelerPerAndelsnummer = finnMatchendeAndeler(opprinneligPeriode, gjeldendeAndeler);
+        var periodestartdatoer = finnPeriodestartdatoer(opprinneligPeriode, periodeÅrsakerPerDato);
         return periodestartdatoer.stream().map(periodeFom -> {
             var nestePeriodestartdato = periodestartdatoer.higher(periodeFom);
-            var periodeTom = nestePeriodestartdato == null
-                ? opprinneligPeriode.getBeregningsgrunnlagPeriodeTom() : nestePeriodestartdato.minusDays(1);
-            return lagPeriode(input, opprinneligPeriode, periodeFom, periodeTom,
-                refusjonsandelerPerAndelsnummer, refusjonstidslinjerPerAndel, periodeÅrsakerPerDato, skjæringstidspunkt);
+            var periodeTom =
+                nestePeriodestartdato == null ? opprinneligPeriode.getBeregningsgrunnlagPeriodeTom() : nestePeriodestartdato.minusDays(1);
+            return lagPeriode(input, opprinneligPeriode, periodeFom, periodeTom, refusjonsandelerPerAndelsnummer, gjeldendeAndeler,
+                periodeÅrsakerPerDato, skjæringstidspunkt);
         }).toList();
     }
 
-    private static BeregningsgrunnlagPeriodeDto.Builder lagPeriode(
-        BeregningsgrunnlagInput input, BeregningsgrunnlagPeriodeDto opprinneligPeriode, LocalDate periodeFom, LocalDate periodeTom,
-        Map<Long, List<Refusjonsandel>> refusjonsandelerPerAndelsnummer,
-        Map<Refusjonsandel, LocalDateTimeline<Refusjonsperiode>> refusjonstidslinjerPerAndel,
-        Map<LocalDate, List<PeriodeÅrsak>> periodeÅrsakerPerDato,
-        LocalDate skjæringstidspunkt) {
-        var periodeBuilder = BeregningsgrunnlagPeriodeDto.kopier(opprinneligPeriode).fjernAlleBeregningsgrunnlagPrStatusOgAndeler()
+    private static Map<Long, List<Refusjonsandel>> finnMatchendeAndeler(BeregningsgrunnlagPeriodeDto opprinneligPeriode,
+                                                                        List<Refusjonsandel> gjeldendeAndeler) {
+        var refusjonsandelerPerAndelsnummer = new HashMap<Long, List<Refusjonsandel>>();
+        gjeldendeAndeler.forEach(refusjonsandel -> {
+            // Som den gamle inputmapperen: uspesifisert IM-ref treffer første andel, spesifisert ref krever likhet.
+            opprinneligPeriode.getBeregningsgrunnlagPrStatusOgAndelList().stream()
+                .filter(bgAndel -> matcherRefusjonsandel(bgAndel, refusjonsandel))
+                .findFirst()
+                .ifPresent(
+                    bgAndel -> refusjonsandelerPerAndelsnummer.computeIfAbsent(bgAndel.getAndelsnr(), _ -> new ArrayList<>()).add(refusjonsandel));
+        });
+        return refusjonsandelerPerAndelsnummer;
+    }
+
+    private static TreeSet<LocalDate> finnPeriodestartdatoer(BeregningsgrunnlagPeriodeDto opprinneligPeriode,
+                                                             Map<LocalDate, List<PeriodeÅrsak>> periodeÅrsakerPerDato) {
+        var periodestartdatoer = new TreeSet<LocalDate>();
+        periodestartdatoer.add(opprinneligPeriode.getBeregningsgrunnlagPeriodeFom());
+        periodeÅrsakerPerDato.keySet().stream().filter(opprinneligPeriode.getPeriode()::inkluderer).forEach(periodestartdatoer::add);
+        return periodestartdatoer;
+    }
+
+    private static BeregningsgrunnlagPeriodeDto.Builder lagPeriode(BeregningsgrunnlagInput input,
+                                                                   BeregningsgrunnlagPeriodeDto opprinneligPeriode,
+                                                                   LocalDate periodeFom,
+                                                                   LocalDate periodeTom,
+                                                                   Map<Long, List<Refusjonsandel>> refusjonsandelerPerAndelsnummer,
+                                                                   List<Refusjonsandel> gjeldendeAndeler,
+                                                                   Map<LocalDate, List<PeriodeÅrsak>> periodeÅrsakerPerDato,
+                                                                   LocalDate skjæringstidspunkt) {
+        var periodeBuilder = BeregningsgrunnlagPeriodeDto.kopier(opprinneligPeriode)
+            .fjernAlleBeregningsgrunnlagPrStatusOgAndeler()
             .medBeregningsgrunnlagPeriode(periodeFom, periodeTom);
         if (!periodeFom.equals(skjæringstidspunkt)) {
             periodeBuilder.leggTilPeriodeÅrsaker(periodeÅrsakerPerDato.getOrDefault(periodeFom, List.of()));
         }
+        //Eksisterende bgandel kopieres med oppdatert refusjon, hvis ingen endring blir refusjonen uendret
         opprinneligPeriode.getBeregningsgrunnlagPrStatusOgAndelList().stream()
-            .map(bgAndel -> kopierAndelMedRefusjon(bgAndel, refusjonsandelerPerAndelsnummer, refusjonstidslinjerPerAndel, periodeFom))
+            .map(bgAndel -> kopierAndelMedRefusjon(bgAndel, refusjonsandelerPerAndelsnummer, periodeFom))
             .forEach(periodeBuilder::leggTilBeregningsgrunnlagPrStatusOgAndel);
-        refusjonstidslinjerPerAndel.keySet().stream()
+        //Hvis refusjonsandel ikke finnes fra før, opprettes ny bgAndel med ny refusjon
+        gjeldendeAndeler.stream()
             .filter(refusjonsandel -> refusjonsandelerPerAndelsnummer.values().stream()
-                .noneMatch(matchendeAndeler -> matchendeAndeler.contains(refusjonsandel)))
-            .forEach(refusjonsandel -> leggTilNyAndel(input, periodeBuilder, refusjonsandel, refusjonstidslinjerPerAndel,
-                periodeFom, skjæringstidspunkt));
+                .noneMatch(refusjonPerAndelsnummer -> refusjonPerAndelsnummer.contains(refusjonsandel)))
+            .map(refusjonsandel -> lagNyAndel(input, refusjonsandel, periodeFom, skjæringstidspunkt))
+            .forEach(nyAndel -> nyAndel.ifPresent(periodeBuilder::leggTilBeregningsgrunnlagPrStatusOgAndel));
 
         // Andelsbuilderen summerer brutto på nytt. Periodens øvrige beregningsdata skal beholdes.
         return periodeBuilder.medBruttoPrÅr(opprinneligPeriode.getBruttoPrÅr());
     }
 
-    private static BeregningsgrunnlagPrStatusOgAndelDto.Builder kopierAndelMedRefusjon(
-        BeregningsgrunnlagPrStatusOgAndelDto bgAndel, Map<Long, List<Refusjonsandel>> refusjonsandelerPerAndelsnummer,
-        Map<Refusjonsandel, LocalDateTimeline<Refusjonsperiode>> refusjonstidslinjerPerAndel, LocalDate periodeFom) {
+    private static BeregningsgrunnlagPrStatusOgAndelDto.Builder kopierAndelMedRefusjon(BeregningsgrunnlagPrStatusOgAndelDto bgAndel,
+                                                                                       Map<Long, List<Refusjonsandel>> refusjonsandelerPerAndelsnummer,
+                                                                                       LocalDate periodeFom) {
         var andelBuilder = BeregningsgrunnlagPrStatusOgAndelDto.kopier(bgAndel);
         var matchendeRefusjonsandeler = refusjonsandelerPerAndelsnummer.getOrDefault(bgAndel.getAndelsnr(), List.of());
         if (!matchendeRefusjonsandeler.isEmpty()) {
-            var refusjonsperiode = finnKrav(matchendeRefusjonsandeler, refusjonstidslinjerPerAndel, periodeFom);
+            var refusjonskrav = finnRefusjonskrav(matchendeRefusjonsandeler, periodeFom);
             var arbeidsforholdBuilder = andelBuilder.getBgAndelArbeidsforholdDtoBuilder();
-            arbeidsforholdBuilder.medRefusjon(lagRefusjon(refusjonsperiode, bgAndel.getBgAndelArbeidsforhold().orElseThrow().getRefusjon()));
+            arbeidsforholdBuilder.medRefusjon(lagRefusjon(refusjonskrav, bgAndel.getBgAndelArbeidsforhold().orElseThrow().getRefusjon()));
             andelBuilder.medBGAndelArbeidsforhold(arbeidsforholdBuilder);
         }
         return andelBuilder;
     }
 
-    private static void leggTilNyAndel(BeregningsgrunnlagInput input, BeregningsgrunnlagPeriodeDto.Builder periodeBuilder,
-                                       Refusjonsandel refusjonsandel,
-                                       Map<Refusjonsandel, LocalDateTimeline<Refusjonsperiode>> refusjonstidslinjerPerAndel,
-                                       LocalDate periodeFom, LocalDate skjæringstidspunkt) {
-        var refusjonsperiode = finnKrav(List.of(refusjonsandel), refusjonstidslinjerPerAndel, periodeFom);
-        if (refusjonsperiode == null || refusjonsperiode.refusjonPrMnd().compareTo(Beløp.ZERO) <= 0) {
-            return;
+    private static Optional<BeregningsgrunnlagPrStatusOgAndelDto.Builder> lagNyAndel(BeregningsgrunnlagInput input,
+                                                                                     Refusjonsandel refusjonsandel,
+                                                                                     LocalDate periodeFom,
+                                                                                     LocalDate skjæringstidspunkt) {
+        var refusjonskrav = finnRefusjonskrav(List.of(refusjonsandel), periodeFom);
+        if (refusjonskrav.beløpPrÅr().compareTo(Beløp.ZERO) <= 0) {
+            return Optional.empty();
         }
         var arbeidsperiode = finnArbeidsperiode(input, refusjonsandel);
         if (arbeidsperiode.filter(periode -> periode.getTom().isBefore(skjæringstidspunkt)).isPresent()) {
-            return;
+            return Optional.empty();
         }
-        var arbeidsforholdBuilder = BGAndelArbeidsforholdDto.builder().medArbeidsgiver(refusjonsandel.arbeidsgiver())
+        var arbeidsforholdBuilder = BGAndelArbeidsforholdDto.builder()
+            .medArbeidsgiver(refusjonsandel.arbeidsgiver())
             .medArbeidsforholdRef(refusjonsandel.arbeidsforholdRef())
-            .medRefusjon(lagRefusjon(refusjonsperiode, Optional.empty()));
+            .medRefusjon(lagRefusjon(refusjonskrav, Optional.empty()));
         arbeidsperiode.ifPresent(periode -> arbeidsforholdBuilder.medArbeidsperiodeFom(periode.getFom()).medArbeidsperiodeTom(periode.getTom()));
-        periodeBuilder.leggTilBeregningsgrunnlagPrStatusOgAndel(BeregningsgrunnlagPrStatusOgAndelDto.ny()
-            .medBGAndelArbeidsforhold(arbeidsforholdBuilder).medKilde(AndelKilde.PROSESS_PERIODISERING)
-            .medAktivitetStatus(AktivitetStatus.ARBEIDSTAKER).medArbforholdType(OpptjeningAktivitetType.ARBEID));
+        return Optional.of(BeregningsgrunnlagPrStatusOgAndelDto.ny()
+            .medBGAndelArbeidsforhold(arbeidsforholdBuilder)
+            .medKilde(AndelKilde.PROSESS_PERIODISERING)
+            .medAktivitetStatus(AktivitetStatus.ARBEIDSTAKER)
+            .medArbforholdType(OpptjeningAktivitetType.ARBEID));
     }
 
     private static Optional<Periode> finnArbeidsperiode(BeregningsgrunnlagInput input, Refusjonsandel refusjonsandel) {
         var skjæringstidspunkt = input.getSkjæringstidspunktForBeregning();
-        var ansettelsesperioder = FinnYrkesaktiviteterForBeregningTjeneste.finnYrkesaktiviteter(
-                input.getIayGrunnlag(), input.getBeregningsgrunnlagGrunnlag(), skjæringstidspunkt).stream()
+        var ansettelsesperioder = FinnYrkesaktiviteterForBeregningTjeneste.finnYrkesaktiviteter(input.getIayGrunnlag(),
+                input.getBeregningsgrunnlagGrunnlag(), skjæringstidspunkt).stream()
             .filter(yrkesaktivitet -> yrkesaktivitet.gjelderFor(refusjonsandel.arbeidsgiver(), refusjonsandel.arbeidsforholdRef()))
             .flatMap(yrkesaktivitet -> yrkesaktivitet.getAlleAnsettelsesperioder().stream())
             .toList();
         return FinnAnsettelsesPeriode.finnMinMaksPeriode(ansettelsesperioder, skjæringstidspunkt);
     }
 
-    private static Map<Long, List<Refusjonsandel>> finnMatchendeAndeler(BeregningsgrunnlagPeriodeDto opprinneligPeriode,
-                                                                        Map<Refusjonsandel, ?> refusjonstidslinjerPerAndel) {
-        var refusjonsandelerPerAndelsnummer = new HashMap<Long, List<Refusjonsandel>>();
-        refusjonstidslinjerPerAndel.keySet().forEach(refusjonsandel -> {
-            // Som den gamle inputmapperen: uspesifisert IM-ref treffer første andel, spesifisert ref krever likhet.
-            opprinneligPeriode.getBeregningsgrunnlagPrStatusOgAndelList().stream()
-                .filter(bgAndel -> bgAndel.getArbeidsgiver().filter(refusjonsandel.arbeidsgiver()::equals).isPresent())
-                .filter(bgAndel -> !refusjonsandel.arbeidsforholdRef().gjelderForSpesifiktArbeidsforhold()
-                    || bgAndel.getArbeidsforholdRef().filter(refusjonsandel.arbeidsforholdRef()::equals).isPresent())
-                .findFirst().ifPresent(bgAndel -> refusjonsandelerPerAndelsnummer
-                    .computeIfAbsent(bgAndel.getAndelsnr(), andelsnummer -> new ArrayList<>()).add(refusjonsandel));
-        });
-        return refusjonsandelerPerAndelsnummer;
+    private static Refusjonskrav finnRefusjonskrav(List<Refusjonsandel> refusjonsandeler, LocalDate dato) {
+        return refusjonsandeler.stream()
+            .flatMap(andel -> andel.refusjonsperioder().stream()
+                .filter(periode -> periode.periode().inkluderer(dato))
+                .map(periode -> new Refusjonskrav(periode, andel.kilde())))
+            .reduce((_, _) -> {
+                throw new IllegalArgumentException("Overlappende refusjonsperioder treffer samme BG-andel.");
+            })
+            .orElseGet(() -> new Refusjonskrav(null, finnRefusjonKilde(refusjonsandeler)));
     }
 
-    private static Refusjonsperiode finnKrav(List<Refusjonsandel> refusjonsandeler,
-                                             Map<Refusjonsandel, LocalDateTimeline<Refusjonsperiode>> refusjonstidslinjerPerAndel,
-                                             LocalDate dato) {
-        var refusjonsperioder = refusjonsandeler.stream()
-            .map(refusjonsandel -> refusjonstidslinjerPerAndel.get(refusjonsandel).getSegment(new LocalDateInterval(dato, dato)))
-            .filter(Objects::nonNull)
-            .map(LocalDateSegment::getValue).toList();
-        if (refusjonsperioder.size() > 1) {
-            throw new IllegalArgumentException("Overlappende refusjonsperioder treffer samme BG-andel.");
-        }
-        return refusjonsperioder.isEmpty() ? null : refusjonsperioder.getFirst();
-    }
+    private static Refusjon lagRefusjon(Refusjonskrav nyttRefusjonskrav, Optional<Refusjon> eksisterendeRefusjonBgAndel) {
+        var nyttRefusjonsbeløpPrÅr = nyttRefusjonskrav.beløpPrÅr();
+        var skalNullstilles = nyttRefusjonskrav.skalNullstille();
+        var fordeltRefusjonBeløp = videreførEllerNullstill(eksisterendeRefusjonBgAndel.map(Refusjon::getFordeltRefusjonPrÅr), skalNullstilles);
+        var manueltFordeltRefusjon = videreførEllerNullstill(eksisterendeRefusjonBgAndel.map(Refusjon::getManueltFordeltRefusjonPrÅr),
+            skalNullstilles);
+        var hjemmel = eksisterendeRefusjonBgAndel.map(Refusjon::getHjemmelForRefusjonskravfrist).orElse(null);
 
-    private static Refusjon lagRefusjon(Refusjonsperiode refusjonsperiode, Optional<Refusjon> eksisterendeRefusjon) {
-        var refusjonskravPrÅr = refusjonsperiode == null ? Beløp.ZERO : refusjonsperiode.refusjonPrMnd().multipliser(12);
-        var refusjonsutfall = refusjonsperiode == null ? Utfall.UDEFINERT : mapUtfall(refusjonsperiode);
-        var skalNullstilleRefusjon = refusjonskravPrÅr.erNullEller0() || refusjonsutfall == Utfall.UNDERKJENT;
-        return new Refusjon(refusjonskravPrÅr,
-            eksisterendeRefusjon.map(Refusjon::getSaksbehandletRefusjonPrÅr)
-                .map(beløp -> skalNullstilleRefusjon ? Beløp.ZERO : beløp).orElse(null),
-            eksisterendeRefusjon.map(Refusjon::getFordeltRefusjonPrÅr)
-                .map(beløp -> skalNullstilleRefusjon ? Beløp.ZERO : beløp).orElse(null),
-            eksisterendeRefusjon.map(Refusjon::getManueltFordeltRefusjonPrÅr)
-                .map(beløp -> skalNullstilleRefusjon ? Beløp.ZERO : beløp).orElse(null),
-            eksisterendeRefusjon.map(Refusjon::getHjemmelForRefusjonskravfrist).orElse(null), refusjonsutfall);
-    }
-
-    private static Utfall mapUtfall(Refusjonsperiode periode) {
-        if (periode.utfall() == null) {
-            throw new IllegalArgumentException("Refusjonsperioden mangler utfall.");
-        }
-        return switch (periode.utfall()) {
-            case INNVILGET, REDUSERT -> Utfall.GODKJENT;
-            case AVSLÅTT -> Utfall.UNDERKJENT;
+        return switch (nyttRefusjonskrav.kilde()) {
+            case INNTEKTSMELDING -> new Refusjon(nyttRefusjonsbeløpPrÅr,
+                videreførEllerNullstill(eksisterendeRefusjonBgAndel.map(Refusjon::getSaksbehandletRefusjonPrÅr), skalNullstilles),
+                fordeltRefusjonBeløp, manueltFordeltRefusjon, hjemmel, nyttRefusjonskrav.utfall());
+            case SAKSBEHANDLER -> new Refusjon(eksisterendeRefusjonBgAndel.map(Refusjon::getRefusjonskravPrÅr).orElse(null),
+                skalNullstilles ? Beløp.ZERO : nyttRefusjonsbeløpPrÅr, fordeltRefusjonBeløp, manueltFordeltRefusjon, hjemmel,
+                nyttRefusjonskrav.utfall());
         };
     }
 
@@ -253,5 +231,65 @@ public final class PeriodiserBeregningsgrunnlagForRefusjon {
             return PeriodeÅrsak.REFUSJON_AVSLÅTT;
         }
         return periode.refusjonPrMnd().erNullEller0() ? PeriodeÅrsak.REFUSJON_OPPHØRER : PeriodeÅrsak.ENDRING_I_REFUSJONSKRAV;
+    }
+
+    private static boolean matcherRefusjonsandel(BeregningsgrunnlagPrStatusOgAndelDto bgAndel, Refusjonsandel refusjonsandel) {
+        if (bgAndel.getArbeidsgiver().filter(refusjonsandel.arbeidsgiver()::equals).isEmpty()) {
+            return false;
+        }
+        var arbeidsforholdRef = refusjonsandel.arbeidsforholdRef();
+        return !arbeidsforholdRef.gjelderForSpesifiktArbeidsforhold() || bgAndel.getArbeidsforholdRef().filter(arbeidsforholdRef::equals).isPresent();
+    }
+
+    private static RefusjonKilde finnRefusjonKilde(List<Refusjonsandel> refusjonsandeler) {
+        return refusjonsandeler.stream()
+            .map(Refusjonsandel::kilde)
+            .filter(RefusjonKilde.SAKSBEHANDLER::equals)
+            .findFirst()
+            .orElse(RefusjonKilde.INNTEKTSMELDING);
+    }
+
+    private static Beløp videreførEllerNullstill(Optional<Beløp> beløp, boolean skalNullstille) {
+        return beløp.map(b -> skalNullstille ? Beløp.ZERO : b).orElse(null);
+    }
+
+    private static void validerRefusjonsperiode(Refusjonsperiode periode) {
+        if (periode.utfall() == null) {
+            throw new IllegalArgumentException("Refusjonsperioden mangler utfall.");
+        }
+        if (periode.refusjonPrMnd() == null || periode.refusjonPrMnd().compareTo(Beløp.ZERO) < 0) {
+            throw new IllegalArgumentException("Refusjonsperioden må ha et ikke-negativt månedsbeløp.");
+        }
+    }
+
+    private static void validerIngenOverlapp(List<Refusjonsperiode> sortertePerioder) {
+        for (var indeks = 1; indeks < sortertePerioder.size(); indeks++) {
+            var forrigePeriode = sortertePerioder.get(indeks - 1);
+            var periode = sortertePerioder.get(indeks);
+            if (forrigePeriode.periode().overlapper(periode.periode())) {
+                throw new IllegalArgumentException("Refusjonsperioder innen samme refusjonsandel kan ikke overlappe.");
+            }
+        }
+    }
+
+    private record Refusjonskrav(Refusjonsperiode periode, RefusjonKilde kilde) {
+        Beløp beløpPrÅr() {
+            return periode == null ? Beløp.ZERO : periode.refusjonPrMnd().multipliser(12);
+        }
+
+        Utfall utfall() {
+            return periode == null ? Utfall.UDEFINERT : mapUtfall();
+        }
+
+        private Utfall mapUtfall() {
+            return switch (periode.utfall()) {
+                case INNVILGET, REDUSERT -> Utfall.GODKJENT;
+                case AVSLÅTT -> Utfall.UNDERKJENT;
+            };
+        }
+
+        boolean skalNullstille() {
+            return beløpPrÅr().erNullEller0() || utfall() == Utfall.UNDERKJENT;
+        }
     }
 }
