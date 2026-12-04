@@ -52,23 +52,7 @@ public class VurderTilkommetInntektTjeneste {
         var splitter = new PeriodeSplitter<>(splittPeriodeConfig);
         var splittetGrunnlag = splitter.splittPerioder(input.getBeregningsgrunnlag(), tidslinje);
         grunnlagBuilder.medBeregningsgrunnlag(splittetGrunnlag);
-
-        if (harPeriodeMedReduksjon(vurderDto)) {
-            var inputMedTilkommetInntekt = input.medBeregningsgrunnlagGrunnlag(grunnlagBuilder.buildUtenIdOgTilstand());
-            var beregningsgrunnlagMedGradering = FinnUttaksgradInntektsgradering.finnInntektsgradering(inputMedTilkommetInntekt);
-            return new VurdertTilkommetInntektResultat(grunnlagBuilder.medBeregningsgrunnlag(beregningsgrunnlagMedGradering.getBeregningsgrunnlag())
-                .build(BeregningsgrunnlagTilstand.VURDERT_TILKOMMET_INNTEKT_UT), beregningsgrunnlagMedGradering.getRegelsporinger().orElseThrow());
-        } else {
-            return new VurdertTilkommetInntektResultat(grunnlagBuilder.build(BeregningsgrunnlagTilstand.VURDERT_TILKOMMET_INNTEKT_UT), null);
-        }
-
-
-    }
-
-    private static boolean harPeriodeMedReduksjon(VurderTilkommetInntektDto vurderDto) {
-        return vurderDto.tilkomneInntektsforholdPerioder()
-            .stream()
-            .anyMatch(p -> p.tilkomneInntektsforhold().stream().anyMatch(NyttInntektsforholdDto::skalRedusereUtbetaling));
+        return new VurdertTilkommetInntektResultat(grunnlagBuilder.build(BeregningsgrunnlagTilstand.VURDERT_TILKOMMET_INNTEKT_UT), null);
     }
 
     private static LocalDateSegmentCombinator<BeregningsgrunnlagPeriodeDto, List<NyttInntektsforholdDto>, BeregningsgrunnlagPeriodeDto> settVurderingCombinator(
@@ -82,7 +66,7 @@ public class VurderTilkommetInntektTjeneste {
                 rhs.getValue().stream().map(inntektsforhold -> {
                     var tilkommetInntektDto = finnTilkommetInntektTilVurdering(lhs.getValue().getTilkomneInntekter(), inntektsforhold).orElseThrow(
                         () -> new IllegalStateException(
-                            String.format("Fant ikke inntektsforhold %s i periode %s med liste med tilkomne inntektsforhold %s", inntektsforhold,   di,
+                            String.format("Fant ikke inntektsforhold %s i periode %s med liste med tilkomne inntektsforhold %s", inntektsforhold, di,
                                 lhs.getValue().getTilkomneInntekter())));
                     return new TilkommetInntektDto(tilkommetInntektDto.getAktivitetStatus(), tilkommetInntektDto.getArbeidsgiver().orElse(null),
                         tilkommetInntektDto.getArbeidsforholdRef(),
