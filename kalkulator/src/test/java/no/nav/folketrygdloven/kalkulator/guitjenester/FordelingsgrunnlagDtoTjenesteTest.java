@@ -86,15 +86,15 @@ class FordelingsgrunnlagDtoTjenesteTest {
         assertThat(førstePeriode.fom()).isEqualTo(PERIODE_FOM);
         assertThat(førstePeriode.tom()).isEqualTo(PERIODE_MELLOM);
         assertThat(førstePeriode.refusjonPrMnd().verdi()).isEqualByComparingTo("1250.50");
-        assertThat(førstePeriode.utfall()).isEqualTo(RefusjonUtfall.REDUSERT);
-        assertThat(førstePeriode.utfallÅrsak()).isEqualTo(RefusjonUtfallÅrsak.ALLEREDE_DIREKTE_UTBETALT);
+        assertThat(førstePeriode.refusjonUtfall()).isEqualTo(RefusjonUtfall.REDUSERT);
+        assertThat(førstePeriode.overstyringÅrsak()).isEqualTo(RefusjonUtfallÅrsak.ALLEREDE_DIREKTE_UTBETALT);
 
         var andrePeriode = virksomhetsDto.refusjonsperioder().get(1);
         assertThat(andrePeriode.fom()).isEqualTo(PERIODE_MELLOM.plusDays(1));
         assertThat(andrePeriode.tom()).isEqualTo(PERIODE_TOM);
         assertThat(andrePeriode.refusjonPrMnd().verdi()).isEqualByComparingTo("875.25");
-        assertThat(andrePeriode.utfall()).isEqualTo(RefusjonUtfall.INNVILGET);
-        assertThat(andrePeriode.utfallÅrsak()).isNull();
+        assertThat(andrePeriode.refusjonUtfall()).isEqualTo(RefusjonUtfall.INNVILGET);
+        assertThat(andrePeriode.overstyringÅrsak()).isNull();
 
         var personDto = resultat.refusjonsandeler().get(1);
         assertThat(personDto.arbeidsgiverIdent()).isEqualTo(aktørId.getId());
@@ -106,8 +106,8 @@ class FordelingsgrunnlagDtoTjenesteTest {
         assertThat(personperiode.fom()).isEqualTo(PERIODE_FOM);
         assertThat(personperiode.tom()).isEqualTo(PERIODE_TOM);
         assertThat(personperiode.refusjonPrMnd().verdi()).isEqualByComparingTo("640.00");
-        assertThat(personperiode.utfall()).isNull();
-        assertThat(personperiode.utfallÅrsak()).isNull();
+        assertThat(personperiode.refusjonUtfall()).isNull();
+        assertThat(personperiode.overstyringÅrsak()).isNull();
     }
 
     @Test
