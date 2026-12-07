@@ -20,5 +20,13 @@ public record RefusjonsperiodeDto(
         @NotNull LocalDate fom,
         @NotNull LocalDate tom,
         @NotNull @Valid Beløp refusjonPrMnd,
-        @NotNull @Valid RefusjonUtfall utfall,
-        @Valid RefusjonUtfallÅrsak utfallÅrsak) {}
+        @NotNull @Valid RefusjonUtfall refusjonUtfall,
+        @Valid RefusjonUtfallÅrsak overstyringÅrsak,
+        @Deprecated(forRemoval = true) @NotNull @Valid RefusjonUtfall utfall,
+        @Deprecated(forRemoval = true) @Valid RefusjonUtfallÅrsak utfallÅrsak) {
+
+    public RefusjonsperiodeDto(LocalDate fom, LocalDate tom, Beløp refusjonPrMnd,
+                              RefusjonUtfall utfall, RefusjonUtfallÅrsak utfallÅrsak) {
+        this(fom, tom, refusjonPrMnd, utfall, utfallÅrsak, utfall, utfallÅrsak);
+    }
+}
