@@ -23,7 +23,7 @@ public class FordelingsgrunnlagDtoTjeneste {
 
     public FordelingGrunnlagDto lagFordelingsgrunnlagDto(
         FordelingGrunnlag fordelingsgrunnlag, Optional<BeregningsgrunnlagDto> beregningsgrunnlag) {
-        var refusjonsandeler = fordelingsgrunnlag.refusjonsandeler().stream()
+        var refusjonsandeler = fordelingsgrunnlag.hentGjeldendeAndeler().stream()
                 .map(andel -> mapRefusjonsandel(andel, beregningsgrunnlag))
                 .toList();
         return new FordelingGrunnlagDto(refusjonsandeler);

@@ -20,6 +20,24 @@ public record FordelingGrunnlag(List<Refusjonsandel> refusjonsandeler) {
         validerDomeneregler(refusjonsandeler);
     }
 
+    public List<Refusjonsandel> hentGjeldendeAndeler() {
+        var saksbehandlerAndeler = refusjonsandeler.stream()
+            .filter(andel -> andel.kilde().equals(RefusjonKilde.SAKSBEHANDLER))
+            .toList();
+        var gjeldendeAndeler = new ArrayList<>(saksbehandlerAndeler);
+        gjeldendeAndeler.addAll(hentIMAndelerUtenSbhAndelForSammeArbeidsgiver(saksbehandlerAndeler));
+        return gjeldendeAndeler;
+    }
+
+    private List<Refusjonsandel> hentIMAndelerUtenSbhAndelForSammeArbeidsgiver(List<Refusjonsandel> saksbehandlerAndeler) {
+        return refusjonsandeler.stream()
+            .filter(andel -> andel.kilde().equals(RefusjonKilde.INNTEKTSMELDING))
+            .filter(andel -> saksbehandlerAndeler.stream()
+                .noneMatch(saksbehandlerAndel -> saksbehandlerAndel.arbeidsgiver().equals(andel.arbeidsgiver())
+                    && saksbehandlerAndel.arbeidsforholdRef().equals(andel.arbeidsforholdRef())))
+            .toList();
+    }
+
     @Override
     public String toString() {
         return "FordelingGrunnlagDto[refusjonsandeler=" + refusjonsandeler + "]";
