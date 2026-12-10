@@ -118,6 +118,12 @@ public class InntektsmeldingDtoBuilder {
         return this;
     }
 
+    public InntektsmeldingDtoBuilder medMottattDato(LocalDate mottattDato) {
+        precondition();
+        kladd.setMottattDato(mottattDato);
+        return this;
+    }
+
     public InntektsmeldingDtoBuilder medInntektsmeldingType(InntektsmeldingType inntektsmeldingType) {
         precondition();
         kladd.setInntektsmeldingType(inntektsmeldingType);
