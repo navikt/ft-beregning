@@ -20,6 +20,7 @@ public class InntektsmeldingDto {
     private Arbeidsgiver arbeidsgiver;
     private InternArbeidsforholdRefDto arbeidsforholdRef;
     private LocalDate startDatoPermisjon;
+    private LocalDate mottattDato;
 
     private Beløp inntektBeløp;
     private Beløp refusjonBeløpPerMnd;
@@ -35,6 +36,7 @@ public class InntektsmeldingDto {
         this.arbeidsgiver = inntektsmelding.getArbeidsgiver();
         this.arbeidsforholdRef = inntektsmelding.arbeidsforholdRef;
         this.startDatoPermisjon = inntektsmelding.getStartDatoPermisjon().orElse(null);
+        this.mottattDato = inntektsmelding.getMottattDato();
         this.inntektBeløp = inntektsmelding.getInntektBeløp();
         this.refusjonBeløpPerMnd = inntektsmelding.getRefusjonBeløpPerMnd();
         this.refusjonOpphører = inntektsmelding.getRefusjonOpphører();
@@ -116,6 +118,14 @@ public class InntektsmeldingDto {
 
     void setStartDatoPermisjon(LocalDate startDatoPermisjon) {
         this.startDatoPermisjon = startDatoPermisjon;
+    }
+
+    public LocalDate getMottattDato() {
+        return mottattDato;
+    }
+
+    void setMottattDato(LocalDate mottattDato) {
+        this.mottattDato = mottattDato;
     }
 
     /**
