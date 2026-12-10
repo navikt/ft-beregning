@@ -1,8 +1,18 @@
 package no.nav.folketrygdloven.kalkulus.kodeverk;
 
 public enum RefusjonUtfallÅrsak {
-    IKKE_INNENFOR_FRIST,
-    UTMELDT,
-    ALLEREDE_DIREKTE_UTBETALT,
-    AVTALT_MED_ARBEIDSGIVER
+    IKKE_INNENFOR_FRIST("Ikke innenfor fristen"),
+    UTMELDT("Utmeldt"),
+    ALLEREDE_DIREKTE_UTBETALT("Allerede utbetalt direkte"),
+    AVTALT_MED_ARBEIDSGIVER("Avtalt med arbeidsgiver");
+
+    private final String navn;
+
+    RefusjonUtfallÅrsak(String navn) {
+        this.navn = navn;
+    }
+
+    public String getNavn() {
+        return navn;
+    }
 }
