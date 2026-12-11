@@ -46,7 +46,7 @@ class FastsettRefusjonsgrunnlagRegelTest {
         assertThat(resultat.regelResultat().sporing().sporing()).contains(
             VurderRefusjonskrav.ID, FastsettStartdatoForRefusjon.ID, FastsettGyldigeRefusjonsperioder.ID,
             PeriodiserRefusjonskrav.ID, VurderMinsteRefusjonsbeløp.ID, FastsettRefusjonsgrunnlag.ID,
-            "startdatoer", "gyldigePerioder", "minsteUtbetalteRefusjonskravPrMåned");
+            "startdatoPrArbeidsgiver", "gyldigePerioder", "minsteUtbetalteRefusjonskravPrMåned");
         assertThat(resultat.regelResultat().sporing().input()).contains("refusjonPerMnd", "yrkesaktiviteter").doesNotContain("kravperioder");
         assertThat(regel.evaluer(foreldrepenger(krav))).isNotNull();
     }
