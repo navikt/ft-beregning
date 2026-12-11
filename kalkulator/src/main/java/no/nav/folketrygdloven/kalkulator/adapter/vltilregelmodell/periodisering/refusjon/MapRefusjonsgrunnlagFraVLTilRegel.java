@@ -1,19 +1,32 @@
 package no.nav.folketrygdloven.kalkulator.adapter.vltilregelmodell.periodisering.refusjon;
 
 import java.util.Collections;
-import java.util.Objects;
+import java.util.List;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
+import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.Periode;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.Arbeidsgiver;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Arbeidsforholdsinformasjon;
+import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Permisjon;
+import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Permisjonstype;
+import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Refusjonsendring;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Refusjonskrav;
+import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Utbetalingsperiode;
+import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Yrkesaktivitet;
+import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Ytelse;
+import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Ytelsestype;
+import no.nav.folketrygdloven.kalkulator.adapter.vltilregelmodell.UtbetalingsgradTjeneste;
 import no.nav.folketrygdloven.kalkulator.felles.FinnYrkesaktiviteterForBeregningTjeneste;
 import no.nav.folketrygdloven.kalkulator.input.BeregningsgrunnlagInput;
+import no.nav.folketrygdloven.kalkulator.input.UtbetalingsgradGrunnlag;
 import no.nav.folketrygdloven.kalkulator.modell.iay.AktørYtelseDto;
-import no.nav.folketrygdloven.kalkulator.modell.iay.InntektsmeldingDto;
-import no.nav.folketrygdloven.kalkulator.modell.iay.permisjon.PermisjonFilter;
+import no.nav.folketrygdloven.kalkulator.modell.iay.YrkesaktivitetDto;
+import no.nav.folketrygdloven.kalkulator.modell.iay.permisjon.PermisjonDto;
+import no.nav.folketrygdloven.kalkulator.modell.svp.PeriodeMedUtbetalingsgradDto;
+import no.nav.folketrygdloven.kalkulator.modell.typer.Aktivitetsgrad;
+import no.nav.folketrygdloven.kalkulator.tid.Intervall;
+import no.nav.folketrygdloven.kalkulus.kodeverk.YtelseType;
 
 public final class MapRefusjonsgrunnlagFraVLTilRegel {
 
@@ -33,32 +46,72 @@ public final class MapRefusjonsgrunnlagFraVLTilRegel {
         var yrkesaktiviteter = FinnYrkesaktiviteterForBeregningTjeneste.finnYrkesaktiviteter(
             input.getIayGrunnlag(), input.getBeregningsgrunnlagGrunnlag(), skjæringstidspunkt);
         var ytelser = input.getIayGrunnlag().getAktørYtelseFraRegister()
-            .map(AktørYtelseDto::getAlleYtelser).orElse(Collections.emptyList());
-        var permisjonFilter = new PermisjonFilter(ytelser, yrkesaktiviteter, skjæringstidspunkt);
+            .map(AktørYtelseDto::getAlleYtelser).orElse(Collections.emptyList()).stream()
+            .map(y -> new Ytelse(mapPeriode(y.getPeriode()), mapYtelse(y.getYtelseType()))).toList();
+        var utbetalingsgrunnlag = input.getYtelsespesifiktGrunnlag() instanceof UtbetalingsgradGrunnlag grunnlag ? grunnlag : null;
         var krav = input.getInntektsmeldinger().stream()
-            .filter(MapRefusjonsgrunnlagFraVLTilRegel::harRefusjon)
-            .filter(im -> yrkesaktiviteter.stream().anyMatch(ya -> ya.gjelderFor(im)))
             .map(im -> {
-                var aktiviteterForIm = yrkesaktiviteter.stream().filter(ya -> ya.gjelderFor(im)).collect(Collectors.toSet());
-                var ansattperioder = RefusjonsgrunnlagGyldigePerioder.finnAnsattperioder(aktiviteterForIm, skjæringstidspunkt);
-                var startdato = RefusjonsgrunnlagGyldigePerioder.utledStartdato(input, im, aktiviteterForIm,
-                    ansattperioder, permisjonFilter);
-                var gyldigePerioder = RefusjonsgrunnlagGyldigePerioder.finnGyldigePerioder(input, im, startdato, ansattperioder);
-                var perioder = PeriodiserRefusjonskrav.periodiser(im, startdato, gyldigePerioder);
+                var aktiviteterForIm = yrkesaktiviteter.stream().filter(ya -> ya.gjelderFor(im))
+                    .map(ya -> mapAktivitet(ya, utbetalingsgrunnlag)).toList();
+                var utbetalingsperioder = utbetalingsgrunnlag == null ? List.<Utbetalingsperiode>of()
+                    : UtbetalingsgradTjeneste.finnPerioderForArbeid(utbetalingsgrunnlag,
+                        im.getArbeidsgiver(), im.getArbeidsforholdRef(), false).stream()
+                        .flatMap(u -> u.getPeriodeMedUtbetalingsgrad().stream())
+                        .map(MapRefusjonsgrunnlagFraVLTilRegel::mapUtbetalingsperiode).toList();
                 var arbeidsgiver = im.getArbeidsgiver();
                 var arbeidsforhold = new Arbeidsforholdsinformasjon(arbeidsgiver.getErVirksomhet()
                     ? Arbeidsgiver.medOrgnr(arbeidsgiver.getIdentifikator()) : Arbeidsgiver.medAktørId(arbeidsgiver.getIdentifikator()),
-                    im.getArbeidsforholdRef().getReferanse(), startdato);
-                var journalpost = Objects.requireNonNull(im.getJournalpostId(),
-                    "Journalpost er påkrevd for refusjonskrav fra inntektsmelding");
-                return new Refusjonskrav(arbeidsforhold, journalpost.getId(), perioder);
+                    im.getArbeidsforholdRef().getReferanse());
+                return new Refusjonskrav(arbeidsforhold, im.getJournalpostId() == null ? null : im.getJournalpostId().getId(),
+                    im.getRefusjonBeløpPerMnd() == null ? null : im.getRefusjonBeløpPerMnd().verdi(),
+                    im.getRefusjonOpphører(), im.getStartDatoPermisjon().orElse(null),
+                    im.getEndringerRefusjon().stream().map(e -> new Refusjonsendring(e.getFom(), e.getRefusjonsbeløp().verdi())).toList(),
+                    aktiviteterForIm, utbetalingsperioder);
             })
             .toList();
-        return new RefusjonsgrunnlagModell(krav, skjæringstidspunkt);
+        var utbetalingsperioder = utbetalingsgrunnlag == null ? List.<Utbetalingsperiode>of()
+            : utbetalingsgrunnlag.getUtbetalingsgradPrAktivitet().stream()
+                .flatMap(u -> u.getPeriodeMedUtbetalingsgrad().stream())
+                .map(MapRefusjonsgrunnlagFraVLTilRegel::mapUtbetalingsperiode).toList();
+        return new RefusjonsgrunnlagModell(krav, skjæringstidspunkt,
+            Ytelsestype.valueOf(input.getFagsakYtelseType().name()), ytelser, utbetalingsperioder, utbetalingsgrunnlag != null);
     }
 
-    private static boolean harRefusjon(InntektsmeldingDto im) {
-        return (im.getRefusjonBeløpPerMnd() != null && !im.getRefusjonBeløpPerMnd().erNullEller0())
-            || !im.getEndringerRefusjon().isEmpty();
+    private static Yrkesaktivitet mapAktivitet(YrkesaktivitetDto aktivitet, UtbetalingsgradGrunnlag grunnlag) {
+        return new Yrkesaktivitet(
+            aktivitet.getAlleAnsettelsesperioder().stream().map(a -> mapPeriode(a.getPeriode())).toList(),
+            aktivitet.getPermisjoner().stream().map(MapRefusjonsgrunnlagFraVLTilRegel::mapPermisjon).toList(),
+            grunnlag == null ? List.of() : grunnlag.finnUtbetalingsgraderForArbeid(
+                aktivitet.getArbeidsgiver(), aktivitet.getArbeidsforholdRef()).stream()
+                .map(MapRefusjonsgrunnlagFraVLTilRegel::mapUtbetalingsperiode).toList());
+    }
+
+    private static Permisjon mapPermisjon(PermisjonDto permisjon) {
+        var type = permisjon.getPermisjonsbeskrivelseType() == null ? Permisjonstype.ANNEN
+            : switch (permisjon.getPermisjonsbeskrivelseType()) {
+                case PERMISJON_MED_FORELDREPENGER -> Permisjonstype.PERMISJON_MED_FORELDREPENGER;
+                case VELFERDSPERMISJON -> Permisjonstype.VELFERDSPERMISJON;
+                case ANNEN_PERMISJON_LOVFESTET -> Permisjonstype.ANNEN_PERMISJON_LOVFESTET;
+                default -> Permisjonstype.ANNEN;
+            };
+        return new Permisjon(mapPeriode(permisjon.getPeriode()), permisjon.getProsentsats().verdi(), type);
+    }
+
+    private static Ytelsestype mapYtelse(YtelseType type) {
+        return switch (type) {
+            case FORELDREPENGER, SVANGERSKAPSPENGER, OMSORGSPENGER, PLEIEPENGER_SYKT_BARN,
+                 OPPLÆRINGSPENGER, PLEIEPENGER_NÆRSTÅENDE -> Ytelsestype.valueOf(type.name());
+            default -> Ytelsestype.ANNEN;
+        };
+    }
+
+    private static Utbetalingsperiode mapUtbetalingsperiode(PeriodeMedUtbetalingsgradDto periode) {
+        return new Utbetalingsperiode(mapPeriode(periode.getPeriode()),
+            periode.getUtbetalingsgrad() == null ? null : periode.getUtbetalingsgrad().verdi(),
+            periode.getAktivitetsgrad().map(Aktivitetsgrad::verdi).orElse(null));
+    }
+
+    private static Periode mapPeriode(Intervall periode) {
+        return new Periode(periode.getFomDato(), periode.getTomDato());
     }
 }

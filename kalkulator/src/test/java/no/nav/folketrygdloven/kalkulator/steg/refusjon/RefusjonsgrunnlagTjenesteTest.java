@@ -5,20 +5,32 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.Periode;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.Arbeidsgiver;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Arbeidsforholdsinformasjon;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Kravperioder;
+import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Refusjonsendring;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Refusjonskrav;
+import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Yrkesaktivitet;
+import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Ytelsestype;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.Utfall;
 import no.nav.folketrygdloven.kalkulator.KoblingReferanseMock;
 import no.nav.folketrygdloven.kalkulator.adapter.vltilregelmodell.periodisering.refusjon.MapRefusjonsgrunnlagFraVLTilRegel;
+import no.nav.folketrygdloven.kalkulator.adapter.vltilregelmodell.periodisering.FinnAnsettelsesPeriode;
+import no.nav.folketrygdloven.kalkulator.adapter.vltilregelmodell.periodisering.FinnFørsteDagEtterPermisjon;
+import no.nav.folketrygdloven.kalkulator.adapter.vltilregelmodell.periodisering.FinnStartdatoPermisjon;
+import no.nav.folketrygdloven.kalkulator.felles.FinnYrkesaktiviteterForBeregningTjeneste;
 import no.nav.folketrygdloven.kalkulator.input.BeregningsgrunnlagInput;
 import no.nav.folketrygdloven.kalkulator.input.ForeldrepengerGrunnlag;
 import no.nav.folketrygdloven.kalkulator.input.StegProsesseringInput;
@@ -35,9 +47,16 @@ import no.nav.folketrygdloven.kalkulator.modell.beregningsgrunnlag.BeregningRefu
 import no.nav.folketrygdloven.kalkulator.modell.beregningsgrunnlag.BeregningRefusjonOverstyringerDto;
 import no.nav.folketrygdloven.kalkulator.modell.beregningsgrunnlag.BeregningRefusjonPeriodeDto;
 import no.nav.folketrygdloven.kalkulator.modell.iay.InntektArbeidYtelseGrunnlagDtoBuilder;
+import no.nav.folketrygdloven.kalkulator.modell.iay.InntektArbeidYtelseGrunnlagDto;
+import no.nav.folketrygdloven.kalkulator.modell.iay.InntektArbeidYtelseAggregatBuilder;
 import no.nav.folketrygdloven.kalkulator.modell.iay.InntektsmeldingDto;
 import no.nav.folketrygdloven.kalkulator.modell.iay.InntektsmeldingDtoBuilder;
 import no.nav.folketrygdloven.kalkulator.modell.iay.RefusjonDto;
+import no.nav.folketrygdloven.kalkulator.modell.iay.YrkesaktivitetDtoBuilder;
+import no.nav.folketrygdloven.kalkulator.modell.iay.YtelseDtoBuilder;
+import no.nav.folketrygdloven.kalkulator.modell.iay.VersjonTypeDto;
+import no.nav.folketrygdloven.kalkulator.modell.iay.permisjon.PermisjonDtoBuilder;
+import no.nav.folketrygdloven.kalkulator.modell.iay.permisjon.PermisjonFilter;
 import no.nav.folketrygdloven.kalkulator.modell.refusjon.FordelingGrunnlag;
 import no.nav.folketrygdloven.kalkulator.modell.refusjon.Refusjonsandel;
 import no.nav.folketrygdloven.kalkulator.modell.refusjon.Refusjonsperiode;
@@ -46,6 +65,7 @@ import no.nav.folketrygdloven.kalkulator.modell.svp.PeriodeMedUtbetalingsgradDto
 import no.nav.folketrygdloven.kalkulator.modell.svp.UtbetalingsgradPrAktivitetDto;
 import no.nav.folketrygdloven.kalkulator.modell.typer.Beløp;
 import no.nav.folketrygdloven.kalkulator.modell.typer.InternArbeidsforholdRefDto;
+import no.nav.folketrygdloven.kalkulator.modell.typer.Stillingsprosent;
 import no.nav.folketrygdloven.kalkulator.modell.typer.Utbetalingsgrad;
 import no.nav.folketrygdloven.kalkulator.steg.BeregningsgrunnlagTjeneste;
 import no.nav.folketrygdloven.kalkulator.testutilities.BeregningIAYTestUtil;
@@ -62,6 +82,8 @@ import no.nav.folketrygdloven.kalkulus.kodeverk.AktivitetStatus;
 import no.nav.folketrygdloven.kalkulus.kodeverk.AndelKilde;
 import no.nav.folketrygdloven.kalkulus.kodeverk.OpptjeningAktivitetType;
 import no.nav.folketrygdloven.kalkulus.kodeverk.PeriodeÅrsak;
+import no.nav.folketrygdloven.kalkulus.kodeverk.PermisjonsbeskrivelseType;
+import no.nav.folketrygdloven.kalkulus.kodeverk.YtelseType;
 import no.nav.folketrygdloven.kalkulus.typer.AktørId;
 import no.nav.folketrygdloven.regelmodelloversetter.KalkulusRegler;
 
@@ -253,10 +275,9 @@ class RefusjonsgrunnlagTjenesteTest {
         var regelinput = MapRefusjonsgrunnlagFraVLTilRegel.map(input).orElseThrow();
         assertThat(regelinput.refusjonskravListe()).singleElement().satisfies(krav -> {
             assertThat(krav.journalpostId()).isEqualTo("JP-101");
-            assertThat(krav.kravperioder()).containsExactly(
-                kravperiode(FOM, FOM.plusMonths(1).minusDays(1), "30000.25"),
-                kravperiode(FOM.plusMonths(1), FOM.plusMonths(2).minusDays(1), "1234.56"),
-                kravperiode(FOM.plusMonths(2), null, "0"));
+            assertThat(krav.refusjonPerMnd()).isEqualByComparingTo("30000.25");
+            assertThat(krav.refusjonOpphører()).isEqualTo(FOM.plusMonths(2).minusDays(1));
+            assertThat(krav.endringer()).containsExactly(new Refusjonsendring(FOM.plusMonths(1), new BigDecimal("1234.56")));
         });
         var resultat = tjeneste.fastsettRefusjonsgrunnlag(input);
 
@@ -314,6 +335,24 @@ class RefusjonsgrunnlagTjenesteTest {
     }
 
     @Test
+    void skal_sende_melding_uten_refusjon_til_reglene_uten_å_kreve_journalpost() {
+        var input = input(inntektsmelding(virksomhet("999999999"), REF, null, "0").build());
+
+        assertThat(MapRefusjonsgrunnlagFraVLTilRegel.map(input).orElseThrow().refusjonskravListe()).hasSize(1);
+        assertThat(tjeneste.fastsettRefusjonsgrunnlag(input).fordelingGrunnlag().refusjonsandeler()).isEmpty();
+    }
+
+    @Test
+    void skal_sende_melding_uten_yrkesaktivitet_til_reglene_uten_å_kreve_journalpost() {
+        var im = inntektsmelding(virksomhet("999999999"), REF, null, "1000").build();
+        var input = input(InntektArbeidYtelseGrunnlagDtoBuilder.nytt().medInntektsmeldinger(im).build());
+
+        assertThat(MapRefusjonsgrunnlagFraVLTilRegel.map(input).orElseThrow().refusjonskravListe())
+            .singleElement().satisfies(k -> assertThat(k.yrkesaktiviteter()).isEmpty());
+        assertThat(tjeneste.fastsettRefusjonsgrunnlag(input).fordelingGrunnlag().refusjonsandeler()).isEmpty();
+    }
+
+    @Test
     void skal_avvise_input_med_tomt_fordelingsgrunnlag() {
         var input = input().medFordelingGrunnlag(new FordelingGrunnlag(List.of()));
 
@@ -334,48 +373,50 @@ class RefusjonsgrunnlagTjenesteTest {
     }
 
     @Test
-    void skal_avvise_duplikate_arbeidsforhold_uavhengig_av_journalpost_startdato_og_perioder() {
-        var arbeidsforhold = new Arbeidsforholdsinformasjon(Arbeidsgiver.medOrgnr("999999999"), REF.getReferanse(), null);
-        var sammeArbeidsforhold = new Arbeidsforholdsinformasjon(Arbeidsgiver.medOrgnr("999999999"), REF.getReferanse(), FOM);
+    void skal_avvise_duplikate_arbeidsforhold_uavhengig_av_journalpost_og_perioder() {
+        var arbeidsforhold = new Arbeidsforholdsinformasjon(Arbeidsgiver.medOrgnr("999999999"), REF.getReferanse());
+        var sammeArbeidsforhold = new Arbeidsforholdsinformasjon(Arbeidsgiver.medOrgnr("999999999"), REF.getReferanse());
         var duplikateKrav = List.of(
             krav(arbeidsforhold, "101", kravperiode(FOM, FOM.plusDays(9), "1000")),
             krav(sammeArbeidsforhold, "102", kravperiode(FOM.plusDays(10), null, "2000")));
 
-        assertThatThrownBy(() -> new RefusjonsgrunnlagModell(duplikateKrav, FOM))
+        var modell = modell(duplikateKrav);
+        assertThatThrownBy(() -> KalkulusRegler.fastsettRefusjonsgrunnlag(modell))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Flere refusjonskrav med samme arbeidsgiver og arbeidsforholdsreferanse.");
     }
 
     @Test
     void skal_avvise_duplikater_uten_arbeidsforholdsreferanse() {
-        var arbeidsforhold = new Arbeidsforholdsinformasjon(Arbeidsgiver.medOrgnr("999999999"), null, null);
-        var sammeArbeidsforhold = new Arbeidsforholdsinformasjon(Arbeidsgiver.medOrgnr("999999999"), null, FOM);
+        var arbeidsforhold = new Arbeidsforholdsinformasjon(Arbeidsgiver.medOrgnr("999999999"), null);
+        var sammeArbeidsforhold = new Arbeidsforholdsinformasjon(Arbeidsgiver.medOrgnr("999999999"), null);
         var duplikateKrav = List.of(
             krav(arbeidsforhold, "101", kravperiode(FOM, null, "1000")),
             krav(sammeArbeidsforhold, "102", kravperiode(FOM, null, "2000")));
 
-        assertThatThrownBy(() -> new RefusjonsgrunnlagModell(duplikateKrav, FOM))
+        var modell = modell(duplikateKrav);
+        assertThatThrownBy(() -> KalkulusRegler.fastsettRefusjonsgrunnlag(modell))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("samme arbeidsgiver og arbeidsforholdsreferanse");
     }
 
     @Test
     void skal_skille_arbeidsgivertyper_med_samme_identifikator() {
-        var virksomhet = new Arbeidsforholdsinformasjon(Arbeidsgiver.medOrgnr("999999999"), REF.getReferanse(), null);
-        var person = new Arbeidsforholdsinformasjon(Arbeidsgiver.medAktørId("999999999"), REF.getReferanse(), null);
-        var input = new RefusjonsgrunnlagModell(List.of(
+        var virksomhet = new Arbeidsforholdsinformasjon(Arbeidsgiver.medOrgnr("999999999"), REF.getReferanse());
+        var person = new Arbeidsforholdsinformasjon(Arbeidsgiver.medAktørId("999999999"), REF.getReferanse());
+        var input = modell(List.of(
             krav(virksomhet, "101", kravperiode(FOM, null, "1000")),
-            krav(person, "102", kravperiode(FOM, null, "2000"))), FOM);
+            krav(person, "102", kravperiode(FOM, null, "2000"))));
 
         assertThat(KalkulusRegler.fastsettRefusjonsgrunnlag(input).refusjonsandeler()).hasSize(2);
     }
 
     @Test
     void skal_bevare_journalpost_og_beløp_i_regelresultatets_perioder() {
-        var arbeidsforhold = new Arbeidsforholdsinformasjon(Arbeidsgiver.medOrgnr("999999999"), REF.getReferanse(), null);
-        var input = new RefusjonsgrunnlagModell(List.of(krav(arbeidsforhold, "101",
+        var arbeidsforhold = new Arbeidsforholdsinformasjon(Arbeidsgiver.medOrgnr("999999999"), REF.getReferanse());
+        var input = modell(List.of(krav(arbeidsforhold, "101",
             kravperiode(FOM.plusDays(10), null, "0"),
-            kravperiode(FOM, FOM.plusDays(9), "1234.56"))), FOM);
+            kravperiode(FOM, FOM.plusDays(9), "1234.56"))));
 
         var resultat = KalkulusRegler.fastsettRefusjonsgrunnlag(input);
 
@@ -544,6 +585,43 @@ class RefusjonsgrunnlagTjenesteTest {
                 periode(FOM.plusDays(26), new Periode(FOM, null).getTom(), "0")));
     }
 
+    @ParameterizedTest
+    @MethodSource("permisjonerOgYtelser")
+    void skal_bevare_startdato_fra_tidligere_permisjonsvurdering(PermisjonsbeskrivelseType permisjonstype, YtelseType ytelseType) {
+        var arbeidsgiver = virksomhet("999999999");
+        var im = inntektsmelding(arbeidsgiver, REF, "101", "1000").build();
+        var iay = InntektArbeidYtelseGrunnlagDtoBuilder.nytt().medInntektsmeldinger(im);
+        BeregningIAYTestUtil.byggArbeidForBehandling(FOM, Intervall.fraOgMed(FOM.minusYears(1)), REF, arbeidsgiver, iay);
+        var aktivitet = iay.getKladd().getAktørArbeidFraRegister().orElseThrow().hentAlleYrkesaktiviteter().iterator().next();
+        YrkesaktivitetDtoBuilder.oppdatere(Optional.of(aktivitet))
+            .leggTilPermisjon(PermisjonDtoBuilder.ny().medPeriode(Intervall.fraOgMedTilOgMed(FOM.minusMonths(1), FOM.plusDays(10)))
+                .medProsentsats(Stillingsprosent.HUNDRED).medPermisjonsbeskrivelseType(permisjonstype)).build();
+        var aggregat = InntektArbeidYtelseAggregatBuilder.oppdatere(iay.getKladd().getRegisterVersjon(), VersjonTypeDto.REGISTER);
+        var ytelser = aggregat.getAktørYtelseBuilder()
+            .leggTilYtelse(YtelseDtoBuilder.ny().medYtelseType(ytelseType)
+                .medPeriode(Intervall.fraOgMedTilOgMed(LocalDate.of(2025, 12, 19), LocalDate.of(2025, 12, 26))))
+            .leggTilYtelse(YtelseDtoBuilder.ny().medYtelseType(ytelseType)
+                .medPeriode(Intervall.fraOgMedTilOgMed(LocalDate.of(2025, 12, 29), FOM.plusDays(2))));
+        iay.medData(aggregat.leggTilAktørYtelse(ytelser));
+        var input = input(iay.build());
+        var aktiviteter = FinnYrkesaktiviteterForBeregningTjeneste.finnYrkesaktiviteter(
+            input.getIayGrunnlag(), input.getBeregningsgrunnlagGrunnlag(), FOM);
+        var permisjonFilter = new PermisjonFilter(input.getIayGrunnlag().getAktørYtelseFraRegister().orElseThrow().getAlleYtelser(),
+            aktiviteter, FOM);
+        var ansettelsesperiode = FinnAnsettelsesPeriode.getMinMaksPeriode(aktivitet.getAlleAnsettelsesperioder(), FOM);
+        var forventetStart = FinnFørsteDagEtterPermisjon.finn(aktiviteter, ansettelsesperiode, FOM, permisjonFilter)
+            .map(d -> FinnStartdatoPermisjon.finnStartdatoPermisjon(Optional.of(im), FOM, d)).orElse(FOM);
+
+        assertThat(tjeneste.fastsettRefusjonsgrunnlag(input).fordelingGrunnlag().refusjonsandeler())
+            .singleElement().satisfies(a -> assertThat(a.refusjonsperioder())
+                .containsExactly(periode(forventetStart, new Periode(FOM, null).getTom(), "1000")));
+    }
+
+    private static Stream<Arguments> permisjonerOgYtelser() {
+        return Arrays.stream(PermisjonsbeskrivelseType.values())
+            .flatMap(p -> Arrays.stream(YtelseType.values()).map(y -> Arguments.of(p, y)));
+    }
+
     private static BeregningsgrunnlagInput input(InntektsmeldingDto... inntektsmeldinger) {
         var iay = InntektArbeidYtelseGrunnlagDtoBuilder.nytt();
         for (var im : inntektsmeldinger) {
@@ -551,12 +629,16 @@ class RefusjonsgrunnlagTjenesteTest {
                 im.getArbeidsforholdRef(), im.getArbeidsgiver(), iay);
         }
         iay.medInntektsmeldinger(inntektsmeldinger);
+        return input(iay.build());
+    }
+
+    private static BeregningsgrunnlagInput input(InntektArbeidYtelseGrunnlagDto iay) {
         var bg = BeregningsgrunnlagDto.builder().medSkjæringstidspunkt(FOM).medGrunnbeløp(Beløp.fra(90000))
             .leggTilBeregningsgrunnlagPeriode(BeregningsgrunnlagPeriodeDto.ny().medBeregningsgrunnlagPeriode(FOM, null))
             .build();
         var grunnlag = BeregningsgrunnlagGrunnlagDtoBuilder.oppdatere(Optional.empty())
             .medBeregningsgrunnlag(bg).build(BeregningsgrunnlagTilstand.FORESLÅTT);
-        return new BeregningsgrunnlagInput(new KoblingReferanseMock(FOM, FOM.minusDays(1)), iay.build(), null, List.of(),
+        return new BeregningsgrunnlagInput(new KoblingReferanseMock(FOM, FOM.minusDays(1)), iay, null, List.of(),
             new ForeldrepengerGrunnlag(Dekningsgrad.DEKNINGSGRAD_100, false)).medBeregningsgrunnlagGrunnlag(grunnlag);
     }
 
@@ -572,7 +654,14 @@ class RefusjonsgrunnlagTjenesteTest {
     }
 
     private static Refusjonskrav krav(Arbeidsforholdsinformasjon arbeidsforhold, String journalpostId, Kravperioder... perioder) {
-        return new Refusjonskrav(arbeidsforhold, journalpostId, List.of(perioder));
+        var sortert = java.util.Arrays.stream(perioder).sorted(java.util.Comparator.comparing(p -> p.periode().getFom())).toList();
+        return new Refusjonskrav(arbeidsforhold, journalpostId, sortert.getFirst().refusjonPerMnd(), null, FOM,
+            sortert.stream().skip(1).map(p -> new Refusjonsendring(p.periode().getFom(), p.refusjonPerMnd())).toList(),
+            List.of(new Yrkesaktivitet(List.of(new Periode(FOM.minusYears(1), null)), List.of(), List.of())), List.of());
+    }
+
+    private static RefusjonsgrunnlagModell modell(List<Refusjonskrav> krav) {
+        return new RefusjonsgrunnlagModell(krav, FOM, Ytelsestype.FORELDREPENGER, List.of(), List.of(), false);
     }
 
     private static Kravperioder kravperiode(LocalDate fom, LocalDate tom, String månedsbeløp) {

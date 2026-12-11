@@ -1,12 +1,8 @@
 package no.nav.folketrygdloven.beregningsgrunnlag.perioder.refusjon;
 
 import java.util.Comparator;
-import java.util.List;
 import java.util.Objects;
 
-import no.nav.folketrygdloven.beregningsgrunnlag.perioder.refusjon.FastsettRefusjonsgrunnlagRegel.RefusjonsgrunnlagProsesstruktur;
-import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell;
-import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Refusjonskrav;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagResultat.Refusjonsandel;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagResultat.Refusjonsandel.Refusjonsperiode;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonKilde;
@@ -26,22 +22,17 @@ public class FastsettRefusjonsgrunnlag extends LeafSpecification<Refusjonsgrunnl
 
     @Override
     public Evaluation evaluate(RefusjonsgrunnlagProsesstruktur prosesstruktur) {
-        var refusjonsandeler = fastsettRefusjonsandeler(prosesstruktur.input());
-        prosesstruktur.refusjonsandeler().addAll(refusjonsandeler);
+        var refusjonsandeler = prosesstruktur.getKravgrunnlag().stream().map(FastsettRefusjonsgrunnlag::lagAndel).toList();
+        prosesstruktur.leggTilRefusjonsandeler(refusjonsandeler);
         var resultat = ja();
         resultat.setEvaluationProperty("refusjonsandeler", refusjonsandeler);
         return resultat;
     }
 
-    private static List<Refusjonsandel> fastsettRefusjonsandeler(RefusjonsgrunnlagModell input) {
-        return input.refusjonskravListe().stream()
-            .map(FastsettRefusjonsgrunnlag::lagAndel)
-            .toList();
-    }
-
-    private static Refusjonsandel lagAndel(Refusjonskrav krav) {
+    private static Refusjonsandel lagAndel(RefusjonskravProsesstruktur grunnlag) {
+        var krav = grunnlag.getKrav();
         var journalpostId = Objects.requireNonNull(krav.journalpostId(), "Journalpost er påkrevd for refusjonskrav fra inntektsmelding");
-        var perioder = krav.kravperioder().stream()
+        var perioder = grunnlag.getKravperioder().stream()
             .sorted(Comparator.comparing(p -> p.periode().getFom()))
             .map(p -> new Refusjonsperiode(p.periode(), p.refusjonPerMnd(), Utfall.GODKJENT, journalpostId))
             .toList();
