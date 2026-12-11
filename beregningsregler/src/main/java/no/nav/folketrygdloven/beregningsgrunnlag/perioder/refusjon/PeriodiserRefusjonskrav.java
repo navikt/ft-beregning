@@ -10,7 +10,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 
-import no.nav.folketrygdloven.beregningsgrunnlag.perioder.refusjon.FastsettRefusjonsgrunnlagRegel.RefusjonsgrunnlagProsesstruktur;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.Periode;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Kravperioder;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Refusjonsendring;
@@ -34,9 +33,10 @@ public class PeriodiserRefusjonskrav extends LeafSpecification<Refusjonsgrunnlag
 
     @Override
     public Evaluation evaluate(RefusjonsgrunnlagProsesstruktur prosesstruktur) {
-        prosesstruktur.kravgrunnlag().forEach(g -> g.kravperioder = periodiser(g.krav, g.startdato, g.gyldigePerioder));
+        prosesstruktur.getKravgrunnlag().forEach(g -> g.setKravperioder(periodiser(g.getKrav(), g.getStartdato(), g.getGyldigePerioder())));
         var resultat = ja();
-        resultat.setEvaluationProperty("kravperioder", prosesstruktur.kravgrunnlag().stream().map(g -> g.kravperioder).toList());
+        resultat.setEvaluationProperty("kravperioder", prosesstruktur.getKravgrunnlag().stream()
+            .map(RefusjonskravProsesstruktur::getKravperioder).toList());
         return resultat;
     }
 

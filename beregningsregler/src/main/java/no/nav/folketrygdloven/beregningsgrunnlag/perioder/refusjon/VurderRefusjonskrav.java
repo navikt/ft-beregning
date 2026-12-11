@@ -4,8 +4,6 @@ import java.math.BigDecimal;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-import no.nav.folketrygdloven.beregningsgrunnlag.perioder.refusjon.FastsettRefusjonsgrunnlagRegel.Kravgrunnlag;
-import no.nav.folketrygdloven.beregningsgrunnlag.perioder.refusjon.FastsettRefusjonsgrunnlagRegel.RefusjonsgrunnlagProsesstruktur;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Refusjonskrav;
 import no.nav.fpsak.nare.doc.RuleDocumentation;
 import no.nav.fpsak.nare.evaluation.Evaluation;
@@ -23,7 +21,7 @@ public class VurderRefusjonskrav extends LeafSpecification<RefusjonsgrunnlagPros
 
     @Override
     public Evaluation evaluate(RefusjonsgrunnlagProsesstruktur prosesstruktur) {
-        var krav = prosesstruktur.input().refusjonskravListe().stream()
+        var krav = prosesstruktur.getInput().refusjonskravListe().stream()
             .filter(VurderRefusjonskrav::harRefusjon)
             .filter(k -> !k.yrkesaktiviteter().isEmpty())
             .toList();
@@ -36,7 +34,7 @@ public class VurderRefusjonskrav extends LeafSpecification<RefusjonsgrunnlagPros
         }
         krav.forEach(k -> {
             Objects.requireNonNull(k.journalpostId(), "Journalpost er påkrevd for refusjonskrav fra inntektsmelding");
-            prosesstruktur.kravgrunnlag().add(new Kravgrunnlag(k));
+            prosesstruktur.leggTilKravgrunnlag(new RefusjonskravProsesstruktur(k));
         });
         var resultat = ja();
         resultat.setEvaluationProperty("valgteRefusjonskrav", krav);

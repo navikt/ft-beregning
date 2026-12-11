@@ -6,8 +6,6 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.Optional;
 
-import no.nav.folketrygdloven.beregningsgrunnlag.perioder.refusjon.FastsettRefusjonsgrunnlagRegel.Kravgrunnlag;
-import no.nav.folketrygdloven.beregningsgrunnlag.perioder.refusjon.FastsettRefusjonsgrunnlagRegel.RefusjonsgrunnlagProsesstruktur;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.Periode;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Ytelsestype;
@@ -27,25 +25,25 @@ public class FastsettStartdatoForRefusjon extends LeafSpecification<Refusjonsgru
 
     @Override
     public Evaluation evaluate(RefusjonsgrunnlagProsesstruktur prosesstruktur) {
-        var input = prosesstruktur.input();
-        for (var grunnlag : prosesstruktur.kravgrunnlag()) {
-            grunnlag.ansattperioder = grunnlag.krav.yrkesaktiviteter().stream()
+        var input = prosesstruktur.getInput();
+        for (var grunnlag : prosesstruktur.getKravgrunnlag()) {
+            grunnlag.setAnsattperioder(grunnlag.getKrav().yrkesaktiviteter().stream()
                 .flatMap(a -> a.ansettelsesperioder().stream())
                 .filter(p -> !p.getTom().isBefore(input.skjæringstidspunkt().minusDays(1)))
-                .toList();
-            grunnlag.startdato = utledStartdato(input, grunnlag);
+                .toList());
+            grunnlag.setStartdato(utledStartdato(input, grunnlag));
         }
         var resultat = ja();
-        resultat.setEvaluationProperty("startdatoPrArbeidsgiver", prosesstruktur.kravgrunnlag().stream()
-            .map(g -> g.krav.arbeidsforholdsinformasjon().arbeidsgiver().getIdentifikator() + "-" + g.startdato)
+        resultat.setEvaluationProperty("startdatoPrArbeidsgiver", prosesstruktur.getKravgrunnlag().stream()
+            .map(g -> g.getKrav().arbeidsforholdsinformasjon().arbeidsgiver().getIdentifikator() + "-" + g.getStartdato())
             .toList());
         return resultat;
     }
 
-    private static LocalDate utledStartdato(RefusjonsgrunnlagModell input, Kravgrunnlag grunnlag) {
+    private static LocalDate utledStartdato(RefusjonsgrunnlagModell input, RefusjonskravProsesstruktur grunnlag) {
         var skjæringstidspunkt = input.skjæringstidspunkt();
-        var ansettelsesstart = grunnlag.ansattperioder.stream().map(Periode::getFom).min(Comparator.naturalOrder()).orElseThrow();
-        var førsteDagEtterPermisjon = Refusjonspermisjon.finnFørsteDagEtterPermisjon(input, grunnlag.krav, ansettelsesstart);
+        var ansettelsesstart = grunnlag.getAnsattperioder().stream().map(Periode::getFom).min(Comparator.naturalOrder()).orElseThrow();
+        var førsteDagEtterPermisjon = Refusjonspermisjon.finnFørsteDagEtterPermisjon(input, grunnlag.getKrav(), ansettelsesstart);
         if (førsteDagEtterPermisjon.isEmpty()) {
             return skjæringstidspunkt;
         }
@@ -54,13 +52,13 @@ public class FastsettStartdatoForRefusjon extends LeafSpecification<Refusjonsgru
             if (førsteDag.isBefore(skjæringstidspunkt)) {
                 return skjæringstidspunkt;
             }
-            return Optional.ofNullable(grunnlag.krav.startdatoPermisjon())
+            return Optional.ofNullable(grunnlag.getKrav().startdatoPermisjon())
                 .filter(d -> d.isAfter(førsteDag)).orElse(førsteDag);
         }
         if (!input.harUtbetalingsgradGrunnlag()) {
             throw new IllegalStateException("Forventet utbetalingsgrader men fant ikke UtbetalingsgradGrunnlag.");
         }
-        var førsteDatoMedUtbetaling = grunnlag.krav.yrkesaktiviteter().stream()
+        var førsteDatoMedUtbetaling = grunnlag.getKrav().yrkesaktiviteter().stream()
             .map(RefusjonsgrunnlagModell.Yrkesaktivitet::utbetalingsperioder)
             .flatMap(Collection::stream)
             .filter(p -> p.utbetalingsgrad().compareTo(BigDecimal.ZERO) != 0)

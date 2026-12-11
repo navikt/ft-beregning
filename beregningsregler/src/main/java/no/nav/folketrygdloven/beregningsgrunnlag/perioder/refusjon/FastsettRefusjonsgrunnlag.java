@@ -3,8 +3,6 @@ package no.nav.folketrygdloven.beregningsgrunnlag.perioder.refusjon;
 import java.util.Comparator;
 import java.util.Objects;
 
-import no.nav.folketrygdloven.beregningsgrunnlag.perioder.refusjon.FastsettRefusjonsgrunnlagRegel.Kravgrunnlag;
-import no.nav.folketrygdloven.beregningsgrunnlag.perioder.refusjon.FastsettRefusjonsgrunnlagRegel.RefusjonsgrunnlagProsesstruktur;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagResultat.Refusjonsandel;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagResultat.Refusjonsandel.Refusjonsperiode;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonKilde;
@@ -24,17 +22,17 @@ public class FastsettRefusjonsgrunnlag extends LeafSpecification<Refusjonsgrunnl
 
     @Override
     public Evaluation evaluate(RefusjonsgrunnlagProsesstruktur prosesstruktur) {
-        var refusjonsandeler = prosesstruktur.kravgrunnlag().stream().map(FastsettRefusjonsgrunnlag::lagAndel).toList();
-        prosesstruktur.refusjonsandeler().addAll(refusjonsandeler);
+        var refusjonsandeler = prosesstruktur.getKravgrunnlag().stream().map(FastsettRefusjonsgrunnlag::lagAndel).toList();
+        prosesstruktur.leggTilRefusjonsandeler(refusjonsandeler);
         var resultat = ja();
         resultat.setEvaluationProperty("refusjonsandeler", refusjonsandeler);
         return resultat;
     }
 
-    private static Refusjonsandel lagAndel(Kravgrunnlag grunnlag) {
-        var krav = grunnlag.krav;
+    private static Refusjonsandel lagAndel(RefusjonskravProsesstruktur grunnlag) {
+        var krav = grunnlag.getKrav();
         var journalpostId = Objects.requireNonNull(krav.journalpostId(), "Journalpost er påkrevd for refusjonskrav fra inntektsmelding");
-        var perioder = grunnlag.kravperioder.stream()
+        var perioder = grunnlag.getKravperioder().stream()
             .sorted(Comparator.comparing(p -> p.periode().getFom()))
             .map(p -> new Refusjonsperiode(p.periode(), p.refusjonPerMnd(), Utfall.GODKJENT, journalpostId))
             .toList();

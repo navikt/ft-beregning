@@ -5,8 +5,6 @@ import static no.nav.fpsak.tidsserie.LocalDateInterval.TIDENES_ENDE;
 import java.math.BigDecimal;
 import java.util.List;
 
-import no.nav.folketrygdloven.beregningsgrunnlag.perioder.refusjon.FastsettRefusjonsgrunnlagRegel.Kravgrunnlag;
-import no.nav.folketrygdloven.beregningsgrunnlag.perioder.refusjon.FastsettRefusjonsgrunnlagRegel.RefusjonsgrunnlagProsesstruktur;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.Periode;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Utbetalingsperiode;
@@ -28,22 +26,23 @@ public class FastsettGyldigeRefusjonsperioder extends LeafSpecification<Refusjon
 
     @Override
     public Evaluation evaluate(RefusjonsgrunnlagProsesstruktur prosesstruktur) {
-        prosesstruktur.kravgrunnlag().forEach(g -> g.gyldigePerioder = finnGyldigePerioder(prosesstruktur.input(), g));
+        prosesstruktur.getKravgrunnlag().forEach(g -> g.setGyldigePerioder(finnGyldigePerioder(prosesstruktur.getInput(), g)));
         var resultat = ja();
-        resultat.setEvaluationProperty("gyldigePerioder", prosesstruktur.kravgrunnlag().stream().map(g -> g.gyldigePerioder).toList());
+        resultat.setEvaluationProperty("gyldigePerioder", prosesstruktur.getKravgrunnlag().stream()
+            .map(RefusjonskravProsesstruktur::getGyldigePerioder).toList());
         return resultat;
     }
 
-    private static List<Periode> finnGyldigePerioder(RefusjonsgrunnlagModell input, Kravgrunnlag grunnlag) {
-        var krav = grunnlag.krav;
-        if (krav.refusjonOpphører() != null && krav.refusjonOpphører().isBefore(grunnlag.startdato)) {
+    private static List<Periode> finnGyldigePerioder(RefusjonsgrunnlagModell input, RefusjonskravProsesstruktur grunnlag) {
+        var krav = grunnlag.getKrav();
+        if (krav.refusjonOpphører() != null && krav.refusjonOpphører().isBefore(grunnlag.getStartdato())) {
             return List.of();
         }
         if (input.ytelsestype() == Ytelsestype.FORELDREPENGER) {
-            return List.of(new Periode(grunnlag.startdato, TIDENES_ENDE));
+            return List.of(new Periode(grunnlag.getStartdato(), TIDENES_ENDE));
         }
-        if (!grunnlag.ansattperioder.isEmpty()
-            && grunnlag.ansattperioder.stream().allMatch(p -> p.getTom().isBefore(grunnlag.startdato))) {
+        if (!grunnlag.getAnsattperioder().isEmpty()
+            && grunnlag.getAnsattperioder().stream().allMatch(p -> p.getTom().isBefore(grunnlag.getStartdato()))) {
             return List.of();
         }
         if (!input.harUtbetalingsgradGrunnlag()) {

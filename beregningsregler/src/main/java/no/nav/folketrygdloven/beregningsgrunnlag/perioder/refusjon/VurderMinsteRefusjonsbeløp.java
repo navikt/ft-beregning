@@ -3,7 +3,6 @@ package no.nav.folketrygdloven.beregningsgrunnlag.perioder.refusjon;
 import java.math.BigDecimal;
 import java.util.List;
 
-import no.nav.folketrygdloven.beregningsgrunnlag.perioder.refusjon.FastsettRefusjonsgrunnlagRegel.RefusjonsgrunnlagProsesstruktur;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.Periode;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Kravperioder;
 import no.nav.fpsak.nare.doc.RuleDocumentation;
@@ -25,10 +24,11 @@ public class VurderMinsteRefusjonsbeløp extends LeafSpecification<Refusjonsgrun
 
     @Override
     public Evaluation evaluate(RefusjonsgrunnlagProsesstruktur prosesstruktur) {
-        prosesstruktur.kravgrunnlag().forEach(g -> g.kravperioder = vurderBeløp(g.kravperioder));
+        prosesstruktur.getKravgrunnlag().forEach(g -> g.setKravperioder(vurderBeløp(g.getKravperioder())));
         var resultat = ja();
         resultat.setEvaluationProperty("minsteUtbetalteRefusjonskravPrMåned", MINSTE_UTBETALTE_REFUSJONSKRAV_PR_MÅNED);
-        resultat.setEvaluationProperty("kravperioder", prosesstruktur.kravgrunnlag().stream().map(g -> g.kravperioder).toList());
+        resultat.setEvaluationProperty("kravperioder", prosesstruktur.getKravgrunnlag().stream()
+            .map(RefusjonskravProsesstruktur::getKravperioder).toList());
         return resultat;
     }
 
