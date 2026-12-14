@@ -46,8 +46,8 @@ class RefusjonsgrunnlagProsesstrukturTest {
         assertThat(prosesstruktur.getRefusjonsandeler()).containsExactly(andel);
         assertThat(annenProsesstruktur.getKravgrunnlag()).isEmpty();
         assertThat(annenProsesstruktur.getRefusjonsandeler()).isEmpty();
-        assertThatThrownBy(() -> prosesstruktur.getKravgrunnlag().clear()).isInstanceOf(UnsupportedOperationException.class);
-        assertThatThrownBy(() -> prosesstruktur.getRefusjonsandeler().clear()).isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(prosesstruktur.getKravgrunnlag()::clear).isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(prosesstruktur.getRefusjonsandeler()::clear).isInstanceOf(UnsupportedOperationException.class);
     }
 
     @Test
@@ -77,9 +77,9 @@ class RefusjonsgrunnlagProsesstrukturTest {
         assertThat(prosesstruktur.getGyldigePerioder()).containsExactly(periode);
         assertThat(prosesstruktur.getKravperioder()).containsExactly(kravperiode);
         assertThat(prosesstruktur.getStartdato()).isEqualTo(STARTDATO);
-        assertThatThrownBy(() -> prosesstruktur.getAnsattperioder().clear()).isInstanceOf(UnsupportedOperationException.class);
-        assertThatThrownBy(() -> prosesstruktur.getGyldigePerioder().clear()).isInstanceOf(UnsupportedOperationException.class);
-        assertThatThrownBy(() -> prosesstruktur.getKravperioder().clear()).isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(prosesstruktur.getAnsattperioder()::clear).isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(prosesstruktur.getGyldigePerioder()::clear).isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(prosesstruktur.getKravperioder()::clear).isInstanceOf(UnsupportedOperationException.class);
 
         prosesstruktur.setKravperioder(List.of());
         assertThat(prosesstruktur.getKravperioder()).isEmpty();

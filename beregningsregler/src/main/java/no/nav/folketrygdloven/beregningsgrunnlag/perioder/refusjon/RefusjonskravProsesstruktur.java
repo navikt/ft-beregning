@@ -2,7 +2,6 @@ package no.nav.folketrygdloven.beregningsgrunnlag.perioder.refusjon;
 
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Objects;
 
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.Periode;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Kravperioder;
