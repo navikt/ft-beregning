@@ -16,6 +16,10 @@ public class VurderMinsteRefusjonsbeløp extends LeafSpecification<Refusjonsgrun
 
     static final String ID = FastsettRefusjonsgrunnlagRegel.ID + ".6";
     static final String BESKRIVELSE = "Nullstill refusjonsbeløp på eller under minste utbetalte månedsbeløp";
+
+    /**
+     * Vi utbetaler kun refusjon dersom det utgjør en dagsats på 50 øre eller mer, dvs et årsbeløp på 130 kroner eller månedsbeløp på 10 kroner og 83 øre
+     */
     private static final BigDecimal MINSTE_UTBETALTE_REFUSJONSKRAV_PR_MÅNED = new BigDecimal("10.83");
 
     public VurderMinsteRefusjonsbeløp() {

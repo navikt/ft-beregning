@@ -32,13 +32,13 @@ public class FastsettRefusjonsgrunnlagRegel implements EksportRegel<Refusjonsgru
     public Specification<RefusjonsgrunnlagProsesstruktur> getSpecification() {
         var rs = new Ruleset<RefusjonsgrunnlagProsesstruktur>();
         var minsteBeløp = rs.beregningsRegel(VurderMinsteRefusjonsbeløp.ID, VurderMinsteRefusjonsbeløp.BESKRIVELSE,
-            new VurderMinsteRefusjonsbeløp(), new FastsettRefusjonsgrunnlag());
+            new VurderMinsteRefusjonsbeløp(), new OpprettRefusjonsandeler());
         var periodiser = rs.beregningsRegel(PeriodiserRefusjonskrav.ID, PeriodiserRefusjonskrav.BESKRIVELSE,
             new PeriodiserRefusjonskrav(), minsteBeløp);
         var gyldigePerioder = rs.beregningsRegel(FastsettGyldigeRefusjonsperioder.ID, FastsettGyldigeRefusjonsperioder.BESKRIVELSE,
             new FastsettGyldigeRefusjonsperioder(), periodiser);
         var startdato = rs.beregningsRegel(FastsettStartdatoForRefusjon.ID, FastsettStartdatoForRefusjon.BESKRIVELSE,
             new FastsettStartdatoForRefusjon(), gyldigePerioder);
-        return rs.beregningsRegel(VurderRefusjonskrav.ID, VurderRefusjonskrav.BESKRIVELSE, new VurderRefusjonskrav(), startdato);
+        return rs.beregningsRegel(VelgRelevanteRefusjonskrav.ID, VelgRelevanteRefusjonskrav.BESKRIVELSE, new VelgRelevanteRefusjonskrav(), startdato);
     }
 }

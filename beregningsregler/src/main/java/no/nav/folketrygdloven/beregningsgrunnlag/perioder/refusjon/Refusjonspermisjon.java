@@ -22,6 +22,7 @@ import no.nav.fpsak.tidsserie.LocalDateSegment;
 import no.nav.fpsak.tidsserie.LocalDateTimeline;
 import no.nav.fpsak.tidsserie.StandardCombinators;
 
+// TODO Denne bør overta for FinnFørsteDagEtterPermisjon.finn
 final class Refusjonspermisjon {
 
     private static final Set<Ytelsestype> K9_YTELSER = Set.of(Ytelsestype.OMSORGSPENGER, Ytelsestype.OPPLÆRINGSPENGER,

@@ -14,7 +14,7 @@ import no.nav.folketrygdloven.kalkulator.modell.iay.permisjon.PermisjonFilter;
 import no.nav.fpsak.tidsserie.LocalDateInterval;
 import no.nav.fpsak.tidsserie.LocalDateTimeline;
 import no.nav.fpsak.tidsserie.StandardCombinators;
-
+// TODO: Refusjonspermisjon.finnFørsteDagEtterPermisjon dupliserer mye av denne logikken
 public class FinnFørsteDagEtterPermisjon {
     private FinnFørsteDagEtterPermisjon() {
         // skjul public constructor

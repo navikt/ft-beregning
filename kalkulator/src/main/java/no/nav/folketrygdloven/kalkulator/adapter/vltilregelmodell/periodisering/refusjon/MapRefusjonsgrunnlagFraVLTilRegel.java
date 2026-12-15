@@ -62,11 +62,13 @@ public final class MapRefusjonsgrunnlagFraVLTilRegel {
                 var arbeidsforhold = new Arbeidsforholdsinformasjon(arbeidsgiver.getErVirksomhet()
                     ? Arbeidsgiver.medOrgnr(arbeidsgiver.getIdentifikator()) : Arbeidsgiver.medAktørId(arbeidsgiver.getIdentifikator()),
                     im.getArbeidsforholdRef().getReferanse());
-                return new Refusjonskrav(arbeidsforhold, im.getJournalpostId() == null ? null : im.getJournalpostId().getId(),
+                return new Refusjonskrav(arbeidsforhold,
+                    im.getJournalpostId() == null ? null : im.getJournalpostId().getId(),
                     im.getRefusjonBeløpPerMnd() == null ? null : im.getRefusjonBeløpPerMnd().verdi(),
                     im.getRefusjonOpphører(), im.getStartDatoPermisjon().orElse(null),
                     im.getEndringerRefusjon().stream().map(e -> new Refusjonsendring(e.getFom(), e.getRefusjonsbeløp().verdi())).toList(),
-                    aktiviteterForIm, utbetalingsperioder);
+                    aktiviteterForIm,
+                    utbetalingsperioder);
             })
             .toList();
         var utbetalingsperioder = utbetalingsgrunnlag == null ? List.<Utbetalingsperiode>of()

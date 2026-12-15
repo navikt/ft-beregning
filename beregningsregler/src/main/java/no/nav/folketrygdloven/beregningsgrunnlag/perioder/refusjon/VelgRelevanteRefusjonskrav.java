@@ -9,20 +9,20 @@ import no.nav.fpsak.nare.doc.RuleDocumentation;
 import no.nav.fpsak.nare.evaluation.Evaluation;
 import no.nav.fpsak.nare.specification.LeafSpecification;
 
-@RuleDocumentation(VurderRefusjonskrav.ID)
-public class VurderRefusjonskrav extends LeafSpecification<RefusjonsgrunnlagProsesstruktur> {
+@RuleDocumentation(VelgRelevanteRefusjonskrav.ID)
+public class VelgRelevanteRefusjonskrav extends LeafSpecification<RefusjonsgrunnlagProsesstruktur> {
 
     static final String ID = FastsettRefusjonsgrunnlagRegel.ID + ".2";
     static final String BESKRIVELSE = "Velg inntektsmeldinger med refusjonskrav og relevant yrkesaktivitet";
 
-    public VurderRefusjonskrav() {
+    public VelgRelevanteRefusjonskrav() {
         super(ID, BESKRIVELSE);
     }
 
     @Override
     public Evaluation evaluate(RefusjonsgrunnlagProsesstruktur prosesstruktur) {
         var krav = prosesstruktur.getInput().refusjonskravListe().stream()
-            .filter(VurderRefusjonskrav::harRefusjon)
+            .filter(VelgRelevanteRefusjonskrav::harRefusjon)
             .filter(k -> !k.yrkesaktiviteter().isEmpty())
             .toList();
         var arbeidsforhold = krav.stream().map(Refusjonskrav::arbeidsforholdsinformasjon)

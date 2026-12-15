@@ -32,7 +32,7 @@ import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refus
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagResultat.Refusjonsandel.Refusjonsperiode;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.Utfall;
 
-class FastsettRefusjonsgrunnlagRegelTest {
+class OpprettRefusjonsandelerRegelTest {
 
     private static final LocalDate STP = LocalDate.of(2026, 1, 1);
     private static final Arbeidsforholdsinformasjon ARBEID = new Arbeidsforholdsinformasjon(Arbeidsgiver.medOrgnr("999999999"), "arbeid");
@@ -44,8 +44,8 @@ class FastsettRefusjonsgrunnlagRegelTest {
         var resultat = regel.fastsett(foreldrepenger(krav));
 
         assertThat(resultat.regelResultat().sporing().sporing()).contains(
-            VurderRefusjonskrav.ID, FastsettStartdatoForRefusjon.ID, FastsettGyldigeRefusjonsperioder.ID,
-            PeriodiserRefusjonskrav.ID, VurderMinsteRefusjonsbeløp.ID, FastsettRefusjonsgrunnlag.ID,
+            VelgRelevanteRefusjonskrav.ID, FastsettStartdatoForRefusjon.ID, FastsettGyldigeRefusjonsperioder.ID,
+            PeriodiserRefusjonskrav.ID, VurderMinsteRefusjonsbeløp.ID, OpprettRefusjonsandeler.ID,
             "startdatoPrArbeidsgiver", "gyldigePerioder", "minsteUtbetalteRefusjonskravPrMåned");
         assertThat(resultat.regelResultat().sporing().input()).contains("refusjonPerMnd", "yrkesaktiviteter").doesNotContain("kravperioder");
         assertThat(regel.evaluer(foreldrepenger(krav))).isNotNull();

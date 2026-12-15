@@ -11,18 +11,18 @@ import no.nav.fpsak.nare.doc.RuleDocumentation;
 import no.nav.fpsak.nare.evaluation.Evaluation;
 import no.nav.fpsak.nare.specification.LeafSpecification;
 
-@RuleDocumentation(FastsettRefusjonsgrunnlag.ID)
-public class FastsettRefusjonsgrunnlag extends LeafSpecification<RefusjonsgrunnlagProsesstruktur> {
+@RuleDocumentation(OpprettRefusjonsandeler.ID)
+public class OpprettRefusjonsandeler extends LeafSpecification<RefusjonsgrunnlagProsesstruktur> {
 
     static final String ID = FastsettRefusjonsgrunnlagRegel.ID + ".1";
 
-    public FastsettRefusjonsgrunnlag() {
+    public OpprettRefusjonsandeler() {
         super(ID, "Fastsett refusjonsandeler fra periodiserte refusjonskrav");
     }
 
     @Override
     public Evaluation evaluate(RefusjonsgrunnlagProsesstruktur prosesstruktur) {
-        var refusjonsandeler = prosesstruktur.getKravgrunnlag().stream().map(FastsettRefusjonsgrunnlag::lagAndel).toList();
+        var refusjonsandeler = prosesstruktur.getKravgrunnlag().stream().map(OpprettRefusjonsandeler::lagAndel).toList();
         prosesstruktur.leggTilRefusjonsandeler(refusjonsandeler);
         var resultat = ja();
         resultat.setEvaluationProperty("refusjonsandeler", refusjonsandeler);
