@@ -19,12 +19,12 @@ public class RefusjonsgrunnlagTjeneste {
         if (input.getFordelingGrunnlag().isPresent()) {
             throw new IllegalArgumentException("Fordelingsgrunnlag skal ikke være satt ved fastsetting av refusjonsgrunnlag.");
         }
-        var modell = MapRefusjonsgrunnlagFraVLTilRegel.map(input);
-        if (modell.isEmpty()) {
+        var refusjonsmodell = MapRefusjonsgrunnlagFraVLTilRegel.map(input);
+        if (refusjonsmodell.isEmpty()) {
             return new RefusjonsgrunnlagResultat(input.getBeregningsgrunnlag(), new FordelingGrunnlag(List.of()),
                 new RegelSporingAggregat(List.of()));
         }
-        var resultat = KalkulusRegler.fastsettRefusjonsgrunnlag(modell.get());
+        var resultat = KalkulusRegler.fastsettRefusjonsgrunnlag(refusjonsmodell.get());
         var fordelingGrunnlag = MapRefusjonsgrunnlagFraRegelTilVL.map(resultat);
         var sporing = new RegelSporingAggregat(mapRegelSporingGrunnlag(resultat.regelResultat(),
             BeregningsgrunnlagRegelType.PERIODISERING_REFUSJON));
