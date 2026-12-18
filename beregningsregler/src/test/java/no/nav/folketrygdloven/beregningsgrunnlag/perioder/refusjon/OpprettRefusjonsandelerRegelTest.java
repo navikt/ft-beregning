@@ -20,6 +20,7 @@ import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.Periode;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.Arbeidsgiver;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Arbeidsforholdsinformasjon;
+import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Kravperioder;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Permisjon;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Permisjonstype;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Refusjonsendring;
@@ -265,12 +266,104 @@ class OpprettRefusjonsandelerRegelTest {
             .hasMessageContaining("Forventet utbetalingsgrader");
     }
 
+    @Test
+    void skal_avvise_duplikate_arbeidsforhold_uavhengig_av_journalpost_og_perioder() {
+        var arbeidsforhold = new Arbeidsforholdsinformasjon(Arbeidsgiver.medOrgnr("999999999"), "første");
+        var sammeArbeidsforhold = new Arbeidsforholdsinformasjon(Arbeidsgiver.medOrgnr("999999999"), "første");
+        var krav = List.of(
+            krav(arbeidsforhold, "101", kravperiode(STP, STP.plusDays(9), "1000")),
+            krav(sammeArbeidsforhold, "102", kravperiode(STP.plusDays(10), null, "2000")));
+        var modell = foreldrepenger(krav.toArray(Refusjonskrav[]::new));
+
+        assertThatThrownBy(() -> regel.fastsett(modell))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Flere refusjonskrav med samme arbeidsgiver og arbeidsforholdsreferanse.");
+    }
+
+    @Test
+    void skal_avvise_duplikater_uten_arbeidsforholdsreferanse() {
+        var arbeidsforhold = new Arbeidsforholdsinformasjon(Arbeidsgiver.medOrgnr("999999999"), null);
+        var sammeArbeidsforhold = new Arbeidsforholdsinformasjon(Arbeidsgiver.medOrgnr("999999999"), null);
+        var krav = List.of(
+            krav(arbeidsforhold, "101", kravperiode(STP, null, "1000")),
+            krav(sammeArbeidsforhold, "102", kravperiode(STP, null, "2000")));
+        var modell = foreldrepenger(krav.toArray(Refusjonskrav[]::new));
+
+        assertThatThrownBy(() -> regel.fastsett(modell))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("samme arbeidsgiver og arbeidsforholdsreferanse");
+    }
+
+    @Test
+    void skal_skille_arbeidsgivertyper_med_samme_identifikator() {
+        var virksomhet = new Arbeidsforholdsinformasjon(Arbeidsgiver.medOrgnr("999999999"), "første");
+        var person = new Arbeidsforholdsinformasjon(Arbeidsgiver.medAktørId("999999999"), "første");
+        var modell = foreldrepenger(
+            krav(virksomhet, "101", kravperiode(STP, null, "1000")),
+            krav(person, "102", kravperiode(STP, null, "2000")));
+
+        assertThat(regel.fastsett(modell).refusjonsandeler()).hasSize(2);
+    }
+
+    @Test
+    void skal_bevare_journalpost_og_beløp_i_regelresultatets_perioder() {
+        var arbeidsforhold = new Arbeidsforholdsinformasjon(Arbeidsgiver.medOrgnr("999999999"), "første");
+        var modell = foreldrepenger(krav(arbeidsforhold, "101",
+            kravperiode(STP.plusDays(10), null, "0"),
+            kravperiode(STP, STP.plusDays(9), "1234.56")));
+
+        var resultat = regel.fastsett(modell);
+
+        assertThat(resultat.refusjonsandeler()).singleElement().satisfies(andel -> {
+            assertThat(andel.arbeidsgiver()).isSameAs(arbeidsforhold.arbeidsgiver());
+            assertThat(andel.internArbeidsforholdId()).isEqualTo("første");
+            assertThat(andel.journalpostId()).isEqualTo("101");
+            assertThat(andel.refusjonKilde()).isEqualTo(
+                no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonKilde.INNTEKTSMELDING);
+            assertThat(andel.refusjonskrav()).extracting(p -> p.periode().getFom()).containsExactly(STP, STP.plusDays(10));
+            assertThat(andel.refusjonskrav()).extracting(p -> p.refusjonPrMnd())
+                .containsExactly(new BigDecimal("1234.56"), BigDecimal.ZERO);
+            assertThat(andel.refusjonskrav()).allSatisfy(p -> {
+                assertThat(p.journalpostId()).isEqualTo("101");
+                assertThat(p.utfall()).isEqualTo(Utfall.GODKJENT);
+            });
+        });
+    }
+
+    @Test
+    void skal_flytte_endringer_til_neste_gyldige_utbetalingsperiode_og_bevare_opphør() {
+        var utbetalingsperioder = List.of(
+            utbetaling(STP, STP.plusDays(10), "100", null),
+            utbetaling(STP.plusDays(21), STP.plusDays(30), "100", null));
+        var aktivitet = new Yrkesaktivitet(List.of(new Periode(STP.minusYears(1), null)), List.of(), utbetalingsperioder);
+        var krav = new Refusjonskrav(ARBEID, "101", new BigDecimal("1000"), STP.plusDays(25), STP,
+            List.of(new Refusjonsendring(STP.minusDays(1), new BigDecimal("2000")),
+                new Refusjonsendring(STP.plusDays(15), new BigDecimal("3000"))),
+            List.of(aktivitet), utbetalingsperioder);
+        var modell = new RefusjonsgrunnlagModell(List.of(krav), STP, Ytelsestype.SVANGERSKAPSPENGER,
+            List.of(), utbetalingsperioder, true);
+
+        assertPerioder(regel.fastsett(modell),
+            periode(STP, STP.plusDays(10), "2000"),
+            periode(STP.plusDays(11), STP.plusDays(20), "0"),
+            periode(STP.plusDays(21), STP.plusDays(25), "3000"),
+            periode(STP.plusDays(26), TIDENES_ENDE, "0"));
+    }
+
     private static RefusjonsgrunnlagModell foreldrepenger(Refusjonskrav... krav) {
         return new RefusjonsgrunnlagModell(List.of(krav), STP, Ytelsestype.FORELDREPENGER, List.of(), List.of(), false);
     }
 
     private static Refusjonskrav krav(Yrkesaktivitet... aktiviteter) {
         return new Refusjonskrav(ARBEID, "101", new BigDecimal("1000"), null, null, List.of(), List.of(aktiviteter), List.of());
+    }
+
+    private static Refusjonskrav krav(Arbeidsforholdsinformasjon arbeidsforhold, String journalpostId, Kravperioder... perioder) {
+        var sortert = java.util.Arrays.stream(perioder)
+            .sorted(java.util.Comparator.comparing(p -> p.periode().getFom())).toList();
+        return new Refusjonskrav(arbeidsforhold, journalpostId, sortert.getFirst().refusjonPerMnd(), null, STP,
+            sortert.stream().skip(1).map(p -> new Refusjonsendring(p.periode().getFom(), p.refusjonPerMnd())).toList(),
+            List.of(aktivitet(List.of())), List.of());
     }
 
     private static Yrkesaktivitet aktivitet(List<Permisjon> permisjoner) {
@@ -284,6 +377,10 @@ class OpprettRefusjonsandelerRegelTest {
     private static Utbetalingsperiode utbetaling(LocalDate fom, LocalDate tom, String grad, String aktivitetsgrad) {
         return new Utbetalingsperiode(new Periode(fom, tom), new BigDecimal(grad),
             aktivitetsgrad == null ? null : new BigDecimal(aktivitetsgrad));
+    }
+
+    private static Kravperioder kravperiode(LocalDate fom, LocalDate tom, String månedsbeløp) {
+        return new Kravperioder(new Periode(fom, tom), new BigDecimal(månedsbeløp));
     }
 
     private static Refusjonsperiode periode(LocalDate fom, LocalDate tom, String beløp) {
