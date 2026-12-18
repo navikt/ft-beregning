@@ -30,7 +30,7 @@ class RefusjonsgrunnlagProsesstrukturTest {
 
     @Test
     void skal_opprette_egne_lister_for_hver_regelkjoring() {
-        var input = new RefusjonsgrunnlagModell(List.of(KRAV), STARTDATO, Ytelsestype.FORELDREPENGER, List.of(), List.of(), false);
+        var input = new RefusjonsgrunnlagModell(List.of(KRAV), STARTDATO, Ytelsestype.FORELDREPENGER, List.of(), List.of(), List.of(), false);
         var prosesstruktur = new RefusjonsgrunnlagProsesstruktur(input);
         var annenProsesstruktur = new RefusjonsgrunnlagProsesstruktur(input);
         var kravgrunnlag = new RefusjonskravProsesstruktur(KRAV);

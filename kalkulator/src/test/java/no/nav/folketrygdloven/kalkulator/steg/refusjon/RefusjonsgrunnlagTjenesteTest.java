@@ -19,6 +19,7 @@ import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.Periode;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.Arbeidsgiver;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Arbeidsforholdsinformasjon;
+import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.ForenkletInntektsmelding;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Kravperioder;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Refusjonsendring;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Refusjonskrav;
@@ -92,6 +93,32 @@ class RefusjonsgrunnlagTjenesteTest {
     private static final LocalDate FOM = LocalDate.of(2026, 1, 1);
     private static final InternArbeidsforholdRefDto REF = InternArbeidsforholdRefDto.namedRef("første");
     private final RefusjonsgrunnlagTjeneste tjeneste = new RefusjonsgrunnlagTjeneste();
+
+    @Test
+    void skal_mappe_også_inntektsmeldinger_for_inaktive_arbeidsforhold_til_fristvurderingen() {
+        var arbeidsgiver = virksomhet("999999999");
+        var tidligereRef = InternArbeidsforholdRefDto.namedRef("tidligere");
+        var tidligereStart = FOM.minusYears(1);
+        var tidligereMottatt = FOM.minusMonths(6);
+        var tidligereIm = inntektsmelding(arbeidsgiver, tidligereRef, "100", "500")
+            .medStartDatoPermisjon(tidligereStart).medMottattDato(tidligereMottatt)
+            .leggTil(new RefusjonDto(Beløp.fra(750), FOM.minusMonths(2))).build();
+        var gjeldendeIm = inntektsmelding(arbeidsgiver, REF, "101", "1000").medMottattDato(FOM.plusDays(5)).build();
+        var iay = InntektArbeidYtelseGrunnlagDtoBuilder.nytt();
+        BeregningIAYTestUtil.byggArbeidForBehandling(FOM, Intervall.fraOgMedTilOgMed(tidligereStart, FOM.minusMonths(1)),
+            tidligereRef, arbeidsgiver, iay);
+        BeregningIAYTestUtil.byggArbeidForBehandling(FOM, Intervall.fraOgMed(FOM.minusYears(1)), REF, arbeidsgiver, iay);
+        iay.medInntektsmeldinger(tidligereIm, gjeldendeIm);
+
+        var modell = MapRefusjonsgrunnlagFraVLTilRegel.map(input(iay.build())).orElseThrow();
+
+        assertThat(modell.refusjonskravListe()).singleElement().satisfies(krav -> assertThat(krav.journalpostId()).isEqualTo("101"));
+        assertThat(modell.alleInntektsmeldinger()).usingRecursiveComparison().isEqualTo(List.of(
+            new ForenkletInntektsmelding(Arbeidsgiver.medOrgnr("999999999"), tidligereStart, new BigDecimal("500"),
+                tidligereMottatt, "100", List.of(new Refusjonsendring(FOM.minusMonths(2), new BigDecimal("750")))),
+            new ForenkletInntektsmelding(Arbeidsgiver.medOrgnr("999999999"), FOM, new BigDecimal("1000"),
+                FOM.plusDays(5), "101", List.of())));
+    }
 
     @Test
     void skal_bevare_inntektsmelding_med_opphør_før_startdato_uten_refusjonsperioder() {
@@ -548,7 +575,7 @@ class RefusjonsgrunnlagTjenesteTest {
     }
 
     @Test
-    void skal_ikke_bruke_senere_permisjonsstart_for_refusjonskrav() {
+    void skal_bevare_krav_før_permisjonsstart_og_vurdere_fristen_separat() {
         var arbeidsgiver = virksomhet("999999999");
         var startdatoPermisjon = FOM.plusDays(10);
         var inntektsmelding = inntektsmelding(arbeidsgiver, REF, "101", "1000")
@@ -558,7 +585,9 @@ class RefusjonsgrunnlagTjenesteTest {
 
         assertThat(tjeneste.fastsettRefusjonsgrunnlag(input(inntektsmelding)).fordelingGrunnlag().refusjonsandeler())
             .singleElement().satisfies(andel -> assertThat(andel.refusjonsperioder()).containsExactly(
-                periode(FOM, new Periode(FOM, null).getTom(), "1000")));
+                new Refusjonsperiode(Intervall.fraOgMedTilOgMed(FOM, startdatoPermisjon.minusDays(1)),
+                    Beløp.fra(1000), RefusjonUtfall.AVSLÅTT, null),
+                periode(startdatoPermisjon, new Periode(FOM, null).getTom(), "1000")));
     }
 
     @Test
@@ -650,7 +679,7 @@ class RefusjonsgrunnlagTjenesteTest {
                                                             InternArbeidsforholdRefDto ref, String journalpostId, String beløp) {
         return InntektsmeldingDtoBuilder.builder().medArbeidsgiver(arbeidsgiver).medArbeidsforholdId(ref)
             .medJournalpostId(journalpostId == null ? null : new JournalpostId(journalpostId))
-            .medStartDatoPermisjon(FOM).medBeløp(Beløp.fra(30000)).medRefusjon(Beløp.fra(new BigDecimal(beløp)));
+            .medStartDatoPermisjon(FOM).medMottattDato(FOM).medBeløp(Beløp.fra(30000)).medRefusjon(Beløp.fra(new BigDecimal(beløp)));
     }
 
     private static Refusjonskrav krav(Arbeidsforholdsinformasjon arbeidsforhold, String journalpostId, Kravperioder... perioder) {
@@ -661,7 +690,9 @@ class RefusjonsgrunnlagTjenesteTest {
     }
 
     private static RefusjonsgrunnlagModell modell(List<Refusjonskrav> krav) {
-        return new RefusjonsgrunnlagModell(krav, FOM, Ytelsestype.FORELDREPENGER, List.of(), List.of(), false);
+        var inntektsmeldinger = krav.stream().map(k -> new ForenkletInntektsmelding(
+            k.arbeidsforholdsinformasjon().arbeidsgiver(), FOM, k.refusjonPerMnd(), FOM, k.journalpostId(), k.endringer())).toList();
+        return new RefusjonsgrunnlagModell(krav, FOM, Ytelsestype.FORELDREPENGER, List.of(), inntektsmeldinger, List.of(), false);
     }
 
     private static Kravperioder kravperiode(LocalDate fom, LocalDate tom, String månedsbeløp) {

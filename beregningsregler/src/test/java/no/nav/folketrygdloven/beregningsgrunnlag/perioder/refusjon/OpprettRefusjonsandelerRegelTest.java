@@ -20,6 +20,7 @@ import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.Periode;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.Arbeidsgiver;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Arbeidsforholdsinformasjon;
+import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.ForenkletInntektsmelding;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Permisjon;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Permisjonstype;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Refusjonsendring;
@@ -36,6 +37,8 @@ class OpprettRefusjonsandelerRegelTest {
 
     private static final LocalDate STP = LocalDate.of(2026, 1, 1);
     private static final Arbeidsforholdsinformasjon ARBEID = new Arbeidsforholdsinformasjon(Arbeidsgiver.medOrgnr("999999999"), "arbeid");
+    private static final List<ForenkletInntektsmelding> INNTEKTSMELDINGER_INNENFOR_FRIST = List.of(
+        new ForenkletInntektsmelding(ARBEID.arbeidsgiver(), STP, new BigDecimal("1000"), STP, "100", List.of()));
     private final FastsettRefusjonsgrunnlagRegel regel = new FastsettRefusjonsgrunnlagRegel();
 
     @Test
@@ -178,7 +181,8 @@ class OpprettRefusjonsandelerRegelTest {
     void skal_trekke_fra_k9_ytelser_ved_velferdspermisjon(Permisjonstype type) {
         var krav = krav(aktivitet(List.of(permisjon(STP.minusMonths(1), STP.plusDays(10), type))));
         var ytelse = new Ytelse(new Periode(STP.minusDays(1), STP.plusDays(10)), Ytelsestype.OMSORGSPENGER);
-        var modell = new RefusjonsgrunnlagModell(List.of(krav), STP, Ytelsestype.FORELDREPENGER, List.of(ytelse), List.of(), false);
+        var modell = new RefusjonsgrunnlagModell(List.of(krav), STP, Ytelsestype.FORELDREPENGER,
+            List.of(ytelse), INNTEKTSMELDINGER_INNENFOR_FRIST, List.of(), false);
 
         assertPerioder(regel.fastsett(modell), periode(STP, TIDENES_ENDE, "1000"));
     }
@@ -194,7 +198,8 @@ class OpprettRefusjonsandelerRegelTest {
     void skal_trekke_fra_ytelser_ved_foreldrepengerpermisjon() {
         var krav = krav(aktivitet(List.of(permisjon(STP.minusMonths(1), STP.plusDays(10), Permisjonstype.PERMISJON_MED_FORELDREPENGER))));
         var ytelse = new Ytelse(new Periode(STP.minusDays(1), STP.plusDays(10)), Ytelsestype.SVANGERSKAPSPENGER);
-        var modell = new RefusjonsgrunnlagModell(List.of(krav), STP, Ytelsestype.FORELDREPENGER, List.of(ytelse), List.of(), false);
+        var modell = new RefusjonsgrunnlagModell(List.of(krav), STP, Ytelsestype.FORELDREPENGER,
+            List.of(ytelse), INNTEKTSMELDINGER_INNENFOR_FRIST, List.of(), false);
 
         assertPerioder(regel.fastsett(modell), periode(STP, TIDENES_ENDE, "1000"));
     }
@@ -209,7 +214,7 @@ class OpprettRefusjonsandelerRegelTest {
         var krav = new Refusjonskrav(ARBEID, "101", new BigDecimal("1000"), null, STP.plusDays(100),
             List.of(), List.of(aktivitet), List.of(utbetaling));
         var modell = new RefusjonsgrunnlagModell(List.of(krav), STP, Ytelsestype.SVANGERSKAPSPENGER,
-            List.of(), List.of(utbetaling), true);
+            List.of(), INNTEKTSMELDINGER_INNENFOR_FRIST, List.of(utbetaling), true);
 
         assertPerioder(regel.fastsett(modell), periode(STP.plusDays(forventetFra), TIDENES_ENDE, "1000"));
     }
@@ -226,7 +231,7 @@ class OpprettRefusjonsandelerRegelTest {
         var krav = new Refusjonskrav(ARBEID, "101", new BigDecimal("1000"), null, null,
             List.of(), List.of(aktivitet), List.of(utbetaling));
         var modell = new RefusjonsgrunnlagModell(List.of(krav), STP, Ytelsestype.SVANGERSKAPSPENGER,
-            List.of(), List.of(utbetaling), true);
+            List.of(), INNTEKTSMELDINGER_INNENFOR_FRIST, List.of(utbetaling), true);
 
         assertPerioder(regel.fastsett(modell));
     }
@@ -237,7 +242,8 @@ class OpprettRefusjonsandelerRegelTest {
         var utbetaling = List.of(utbetaling(STP.plusDays(5), STP.plusDays(10), "100", null));
         var aktivitet = new Yrkesaktivitet(List.of(new Periode(STP.minusMonths(1), null)), List.of(), utbetaling);
         var krav = new Refusjonskrav(ARBEID, "101", new BigDecimal("1000"), null, null, List.of(), List.of(aktivitet), fravær);
-        var modell = new RefusjonsgrunnlagModell(List.of(krav), STP, Ytelsestype.SVANGERSKAPSPENGER, List.of(), utbetaling, true);
+        var modell = new RefusjonsgrunnlagModell(List.of(krav), STP, Ytelsestype.SVANGERSKAPSPENGER,
+            List.of(), INNTEKTSMELDINGER_INNENFOR_FRIST, utbetaling, true);
 
         assertPerioder(regel.fastsett(modell),
             periode(STP.plusDays(5), STP.plusDays(10), "1000"), periode(STP.plusDays(11), TIDENES_ENDE, "0"));
@@ -251,7 +257,7 @@ class OpprettRefusjonsandelerRegelTest {
         var utenFravær = new Refusjonskrav(ARBEID, "101", new BigDecimal("1000"), null, null, List.of(),
             List.of(aktivitet), List.of(utbetaling(STP, TIDENES_ENDE, gradHosArbeidsgiver, "100")));
         var modell = new RefusjonsgrunnlagModell(List.of(utenFravær), STP, Ytelsestype.SVANGERSKAPSPENGER,
-            List.of(), List.of(utbetaling), true);
+            List.of(), INNTEKTSMELDINGER_INNENFOR_FRIST, List.of(utbetaling), true);
 
         assertPerioder(regel.fastsett(modell));
     }
@@ -259,14 +265,15 @@ class OpprettRefusjonsandelerRegelTest {
     @Test
     void skal_avvise_manglende_utbetalingsgradgrunnlag_for_andre_ytelser() {
         var modell = new RefusjonsgrunnlagModell(List.of(krav(aktivitet(List.of()))), STP, Ytelsestype.SVANGERSKAPSPENGER,
-            List.of(), List.of(), false);
+            List.of(), INNTEKTSMELDINGER_INNENFOR_FRIST, List.of(), false);
 
         assertThatThrownBy(() -> regel.fastsett(modell)).isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("Forventet utbetalingsgrader");
     }
 
     private static RefusjonsgrunnlagModell foreldrepenger(Refusjonskrav... krav) {
-        return new RefusjonsgrunnlagModell(List.of(krav), STP, Ytelsestype.FORELDREPENGER, List.of(), List.of(), false);
+        return new RefusjonsgrunnlagModell(List.of(krav), STP, Ytelsestype.FORELDREPENGER,
+            List.of(), INNTEKTSMELDINGER_INNENFOR_FRIST, List.of(), false);
     }
 
     private static Refusjonskrav krav(Yrkesaktivitet... aktiviteter) {

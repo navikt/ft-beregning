@@ -8,6 +8,7 @@ import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.Periode;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.Arbeidsgiver;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Arbeidsforholdsinformasjon;
+import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.ForenkletInntektsmelding;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Permisjon;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Permisjonstype;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagModell.Refusjonsendring;
@@ -21,6 +22,8 @@ import no.nav.folketrygdloven.kalkulator.felles.FinnYrkesaktiviteterForBeregning
 import no.nav.folketrygdloven.kalkulator.input.BeregningsgrunnlagInput;
 import no.nav.folketrygdloven.kalkulator.input.UtbetalingsgradGrunnlag;
 import no.nav.folketrygdloven.kalkulator.modell.iay.AktørYtelseDto;
+import no.nav.folketrygdloven.kalkulator.modell.iay.InntektsmeldingAggregatDto;
+import no.nav.folketrygdloven.kalkulator.modell.iay.InntektsmeldingDto;
 import no.nav.folketrygdloven.kalkulator.modell.iay.YrkesaktivitetDto;
 import no.nav.folketrygdloven.kalkulator.modell.iay.permisjon.PermisjonDto;
 import no.nav.folketrygdloven.kalkulator.modell.svp.PeriodeMedUtbetalingsgradDto;
@@ -75,8 +78,22 @@ public final class MapRefusjonsgrunnlagFraVLTilRegel {
             : utbetalingsgrunnlag.getUtbetalingsgradPrAktivitet().stream()
                 .flatMap(u -> u.getPeriodeMedUtbetalingsgrad().stream())
                 .map(MapRefusjonsgrunnlagFraVLTilRegel::mapUtbetalingsperiode).toList();
+        var alleInntektsmeldinger = input.getIayGrunnlag().getInntektsmeldinger()
+            .map(InntektsmeldingAggregatDto::getAlleInntektsmeldinger).orElse(List.of()).stream()
+            .map(MapRefusjonsgrunnlagFraVLTilRegel::mapForenkletInntektsmelding).toList();
         return new RefusjonsgrunnlagModell(krav, skjæringstidspunkt,
-            Ytelsestype.valueOf(input.getFagsakYtelseType().name()), ytelser, utbetalingsperioder, utbetalingsgrunnlag != null);
+            Ytelsestype.valueOf(input.getFagsakYtelseType().name()), ytelser, alleInntektsmeldinger, utbetalingsperioder,
+            utbetalingsgrunnlag != null);
+    }
+
+    private static ForenkletInntektsmelding mapForenkletInntektsmelding(InntektsmeldingDto im) {
+        var arbeidsgiver = im.getArbeidsgiver();
+        return new ForenkletInntektsmelding(arbeidsgiver.getErVirksomhet()
+            ? Arbeidsgiver.medOrgnr(arbeidsgiver.getIdentifikator()) : Arbeidsgiver.medAktørId(arbeidsgiver.getIdentifikator()),
+            im.getStartDatoPermisjon().orElse(null),
+            im.getRefusjonBeløpPerMnd() == null ? null : im.getRefusjonBeløpPerMnd().verdi(),
+            im.getMottattDato(), im.getJournalpostId() == null ? null : im.getJournalpostId().getId(),
+            im.getEndringerRefusjon().stream().map(e -> new Refusjonsendring(e.getFom(), e.getRefusjonsbeløp().verdi())).toList());
     }
 
     private static Yrkesaktivitet mapAktivitet(YrkesaktivitetDto aktivitet, UtbetalingsgradGrunnlag grunnlag) {
