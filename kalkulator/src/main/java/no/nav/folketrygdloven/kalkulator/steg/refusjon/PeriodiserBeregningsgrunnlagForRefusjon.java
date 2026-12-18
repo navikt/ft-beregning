@@ -285,6 +285,7 @@ public final class PeriodiserBeregningsgrunnlagForRefusjon {
             return switch (periode.utfall()) {
                 case INNVILGET, REDUSERT -> Utfall.GODKJENT;
                 case AVSLÅTT -> Utfall.UNDERKJENT;
+                case IKKE_VURDERT -> Utfall.UDEFINERT;
             };
         }
 

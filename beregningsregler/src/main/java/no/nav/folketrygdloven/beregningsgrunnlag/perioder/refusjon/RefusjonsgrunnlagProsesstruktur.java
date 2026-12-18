@@ -9,9 +9,9 @@ import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refus
 
 final class RefusjonsgrunnlagProsesstruktur {
 
-    private final RefusjonsgrunnlagModell input;
-    private final List<RefusjonskravProsesstruktur> kravgrunnlag = new ArrayList<>();
-    private final List<Refusjonsandel> refusjonsandeler = new ArrayList<>();
+    private final RefusjonsgrunnlagModell input; // Input fra steget
+    private final List<RefusjonskravProsesstruktur> kravgrunnlag = new ArrayList<>(); // Mellomregninger fra reglene
+    private final List<Refusjonsandel> refusjonsandeler = new ArrayList<>(); // Sluttresultat
 
     RefusjonsgrunnlagProsesstruktur(RefusjonsgrunnlagModell input) {
         this.input = input;

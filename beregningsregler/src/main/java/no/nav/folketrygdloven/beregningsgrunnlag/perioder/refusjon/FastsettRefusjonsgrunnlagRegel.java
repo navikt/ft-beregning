@@ -31,8 +31,10 @@ public class FastsettRefusjonsgrunnlagRegel implements EksportRegel<Refusjonsgru
     @SuppressWarnings("unchecked")
     public Specification<RefusjonsgrunnlagProsesstruktur> getSpecification() {
         var rs = new Ruleset<RefusjonsgrunnlagProsesstruktur>();
+        var vurderRefusjonsfrist = rs.beregningsRegel(VurderRefusjonsfristVilkår.ID, VurderRefusjonsfristVilkår.BESKRIVELSE,
+            new VurderRefusjonsfristVilkår(), new OpprettRefusjonsandeler());
         var minsteBeløp = rs.beregningsRegel(VurderMinsteRefusjonsbeløp.ID, VurderMinsteRefusjonsbeløp.BESKRIVELSE,
-            new VurderMinsteRefusjonsbeløp(), new OpprettRefusjonsandeler());
+            new VurderMinsteRefusjonsbeløp(), vurderRefusjonsfrist);
         var periodiser = rs.beregningsRegel(PeriodiserRefusjonskrav.ID, PeriodiserRefusjonskrav.BESKRIVELSE,
             new PeriodiserRefusjonskrav(), minsteBeløp);
         var gyldigePerioder = rs.beregningsRegel(FastsettGyldigeRefusjonsperioder.ID, FastsettGyldigeRefusjonsperioder.BESKRIVELSE,

@@ -1,8 +1,9 @@
 package no.nav.folketrygdloven.beregningsgrunnlag.perioder.refusjon;
 
-import java.util.Comparator;
 import java.util.Objects;
+import java.util.Optional;
 
+import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.Periode;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagResultat.Refusjonsandel;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonsgrunnlagResultat.Refusjonsandel.Refusjonsperiode;
 import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refusjon.RefusjonKilde;
@@ -10,6 +11,8 @@ import no.nav.folketrygdloven.beregningsgrunnlag.regelmodell.periodisering.refus
 import no.nav.fpsak.nare.doc.RuleDocumentation;
 import no.nav.fpsak.nare.evaluation.Evaluation;
 import no.nav.fpsak.nare.specification.LeafSpecification;
+import no.nav.fpsak.tidsserie.LocalDateSegment;
+import no.nav.fpsak.tidsserie.LocalDateTimeline;
 
 @RuleDocumentation(OpprettRefusjonsandeler.ID)
 public class OpprettRefusjonsandeler extends LeafSpecification<RefusjonsgrunnlagProsesstruktur> {
@@ -32,10 +35,15 @@ public class OpprettRefusjonsandeler extends LeafSpecification<Refusjonsgrunnlag
     private static Refusjonsandel lagAndel(RefusjonskravProsesstruktur grunnlag) {
         var krav = grunnlag.getKrav();
         var journalpostId = Objects.requireNonNull(krav.journalpostId(), "Journalpost er påkrevd for refusjonskrav fra inntektsmelding");
-        var perioder = grunnlag.getKravperioder().stream()
-            .sorted(Comparator.comparing(p -> p.periode().getFom()))
-            .map(p -> new Refusjonsperiode(p.periode(), p.refusjonPerMnd(), Utfall.GODKJENT, journalpostId))
-            .toList();
+        var kravTidslinje = new LocalDateTimeline<>(grunnlag.getKravperioder().stream()
+            .map(p -> new LocalDateSegment<>(p.periode().getFom(), p.periode().getTom(), p.refusjonPerMnd())).toList());
+        var vilkårsvurderinger = Optional.ofNullable(grunnlag.getVilkårsvurderinger()).orElse(LocalDateTimeline.empty());
+        var perioder = kravTidslinje.combine(vilkårsvurderinger,
+                (intervall, kravsegment, vurdering) -> new LocalDateSegment<>(intervall,
+                    new Refusjonsperiode(new Periode(intervall.getFomDato(), intervall.getTomDato()), kravsegment.getValue(),
+                        vurdering == null ? Utfall.IKKE_VURDERT : vurdering.getValue(), journalpostId)),
+                LocalDateTimeline.JoinStyle.LEFT_JOIN)
+            .stream().map(LocalDateSegment::getValue).toList();
         return new Refusjonsandel(krav.arbeidsforholdsinformasjon().arbeidsgiver(),
             krav.arbeidsforholdsinformasjon().arbeidsforholdId(), journalpostId, RefusjonKilde.INNTEKTSMELDING, perioder);
     }

@@ -13,6 +13,7 @@ public record RefusjonsgrunnlagModell(List<Refusjonskrav> refusjonskravListe,
                                       LocalDate skjæringstidspunkt,
                                       Ytelsestype ytelsestype,
                                       List<Ytelse> ytelser,
+                                      List<ForenkletInntektsmelding> alleInntektsmeldinger,
                                       List<Utbetalingsperiode> utbetalingsperioder,
                                       boolean harUtbetalingsgradGrunnlag) {
     public RefusjonsgrunnlagModell {
@@ -49,6 +50,9 @@ public record RefusjonsgrunnlagModell(List<Refusjonskrav> refusjonskravListe,
     }
 
     public record Permisjon(Periode periode, BigDecimal prosentsats, Permisjonstype type) {}
+
+    public record ForenkletInntektsmelding(Arbeidsgiver arbeidsgiver, LocalDate startdatoPermisjon, BigDecimal refusjonPrMnd, LocalDate mottattDato,
+                                           String journalpostId, List<Refusjonsendring> endringer) {}
 
     public record Ytelse(Periode periode, Ytelsestype type) {}
 
