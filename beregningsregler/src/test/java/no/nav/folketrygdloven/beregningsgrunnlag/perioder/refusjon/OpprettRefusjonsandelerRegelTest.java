@@ -273,8 +273,9 @@ class OpprettRefusjonsandelerRegelTest {
         var krav = List.of(
             krav(arbeidsforhold, "101", kravperiode(STP, STP.plusDays(9), "1000")),
             krav(sammeArbeidsforhold, "102", kravperiode(STP.plusDays(10), null, "2000")));
+        var modell = foreldrepenger(krav.toArray(Refusjonskrav[]::new));
 
-        assertThatThrownBy(() -> regel.fastsett(foreldrepenger(krav.toArray(Refusjonskrav[]::new))))
+        assertThatThrownBy(() -> regel.fastsett(modell))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Flere refusjonskrav med samme arbeidsgiver og arbeidsforholdsreferanse.");
     }
@@ -286,8 +287,9 @@ class OpprettRefusjonsandelerRegelTest {
         var krav = List.of(
             krav(arbeidsforhold, "101", kravperiode(STP, null, "1000")),
             krav(sammeArbeidsforhold, "102", kravperiode(STP, null, "2000")));
+        var modell = foreldrepenger(krav.toArray(Refusjonskrav[]::new));
 
-        assertThatThrownBy(() -> regel.fastsett(foreldrepenger(krav.toArray(Refusjonskrav[]::new))))
+        assertThatThrownBy(() -> regel.fastsett(modell))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("samme arbeidsgiver og arbeidsforholdsreferanse");
     }
